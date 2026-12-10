@@ -125,7 +125,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                 >
                   <span
                     className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-xl"
-                    style={{ backgroundColor: l.categoryColor ?? "#fef3c7" }}
+                    style={{ backgroundColor: l.categoryColor ? `${l.categoryColor}1f` : "#fef3c7" }}
                     title={l.categoryName ?? "À trier"}
                   >
                     {l.categoryIcon ?? "❔"}

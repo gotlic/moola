@@ -51,14 +51,13 @@ export function CategoryGrid({
           key={c.id}
           disabled={disabled}
           onClick={() => onPick(c)}
-          className={`relative flex flex-col items-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 transition hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md active:scale-95 disabled:opacity-50 ${highlight === c.id ? "ring-2 ring-violet-500" : ""}`}
+          className={`relative flex flex-col items-center gap-1 rounded-2xl p-2 transition hover:-translate-y-0.5 hover:shadow-md active:scale-95 disabled:opacity-50 ${highlight === c.id ? "ring-2 ring-violet-500" : ""}`}
+          style={{ backgroundColor: `${c.color}1f` }}
         >
           {showShortcuts && i < 9 && (
             <kbd className="absolute left-1.5 top-1 hidden text-[10px] font-bold text-slate-400 sm:block">{i + 1}</kbd>
           )}
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl text-2xl" style={{ backgroundColor: c.color }}>
-            {c.icon}
-          </span>
+          <span className="flex h-10 w-10 items-center justify-center text-3xl">{c.icon}</span>
           <span className="text-center text-xs font-bold leading-tight">{c.name}</span>
         </button>
       ))}
@@ -81,7 +80,7 @@ export function CategoryGrid({
           className="animate-pop col-span-full space-y-3 rounded-2xl border-2 border-violet-200 bg-violet-50/50 p-4"
         >
           <div className="flex items-center gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-3xl" style={{ backgroundColor: color }}>{icon}</span>
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-3xl" style={{ backgroundColor: `${color}1f` }}>{icon}</span>
             <input
               autoFocus
               value={name}
