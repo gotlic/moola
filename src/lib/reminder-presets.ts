@@ -12,6 +12,7 @@ export const REMINDER_PRESETS = [
   { icon: "🏦", text: "Commission à faire annuler" },
   { icon: "↩️", text: "Remboursement attendu" },
   { icon: "📞", text: "À contester" },
+  { icon: "🔀", text: "Mauvais compte prélevé" },
   { icon: "🧾", text: "Garder le justificatif" },
 ];
 
