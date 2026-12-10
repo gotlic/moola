@@ -1,0 +1,231 @@
+"use client";
+
+import { Check, Pencil, SkipForward, Wand2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { CategoryGrid, type Cat } from "@/components/category-grid";
+import { formatCents, formatDay } from "@/lib/format";
+import { classifyAction, renameTxPayeeAction } from "../brain-actions";
+
+type Item = {
+  id: string;
+  bookingDate: string;
+  amountCents: number;
+  rawLabel: string;
+  payeeId: string | null;
+  payeeName: string | null;
+  payeeIcon: string | null;
+  accountName: string;
+  suggestion: { categoryId: string; reason: "merchant" | "similar" | "keyword" } | null;
+};
+
+const CHEERS = ["Bien vu ! 👌", "Rangé ✨", "Et hop ! 🪄", "Nickel 😎", "Top ! 🙌", "Parfait 💯"];
+
+export function SortingDeck({ queue, total, categories }: { queue: Item[]; total: number; categories: Cat[] }) {
+  const router = useRouter();
+  const [items, setItems] = useState(queue);
+  const [prevQueue, setPrevQueue] = useState(queue);
+  // Nouvelle file venue du serveur : on ne l'adopte que quand la file locale est vide,
+  // pour ne pas perdre la carte en cours ni la progression.
+  if (queue !== prevQueue) {
+    setPrevQueue(queue);
+    if (items.length === 0) setItems(queue);
+  }
+  const [done, setDone] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [editingPayee, setEditingPayee] = useState(false);
+  const [payeeDraft, setPayeeDraft] = useState("");
+  const [anim, setAnim] = useState<"in" | "out">("in");
+  const [pending, startTransition] = useTransition();
+
+  const current = items[0];
+  const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const suggested = current?.suggestion ? catById.get(current.suggestion.categoryId) : undefined;
+  // Dépense → catégories de dépenses d'abord ; rentrée d'argent → revenus d'abord.
+  const ordered = useMemo(() => {
+    if (!current) return categories;
+    const first = current.amountCents < 0 ? "expense" : "income";
+    return [...categories].sort((a, b) => Number(b.kind === first) - Number(a.kind === first));
+  }, [categories, current]);
+  const remaining = Math.max(total, items.length);
+  const progress = total ? Math.round((done / (done + remaining)) * 100) : 100;
+
+  const flash = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((t) => (t === msg ? null : t)), 2600);
+  };
+
+  const pick = useCallback(
+    (cat: Cat) => {
+      if (!current || pending) return;
+      const item = current;
+      setAnim("out");
+      startTransition(async () => {
+        const res = await classifyAction(item.id, cat.id);
+        const gone = new Set([item.id, ...res.similar]);
+        setItems((list) => list.filter((i) => !gone.has(i.id)));
+        setDone((d) => d + gone.size);
+        setStreak((s) => s + 1);
+        setAnim("in");
+        setEditingPayee(false);
+        const name = item.payeeName ?? "ce tiers";
+        flash(
+          res.similar.length
+            ? `${cat.icon} +${res.similar.length} autre${res.similar.length > 1 ? "s" : ""} ligne${res.similar.length > 1 ? "s" : ""} ${name} rangée${res.similar.length > 1 ? "s" : ""} aussi ✨`
+            : `${CHEERS[Math.floor(Math.random() * CHEERS.length)]} Je retiens : ${name} → ${cat.icon} ${cat.name}`,
+        );
+      });
+    },
+    [current, pending],
+  );
+
+  const skip = useCallback(() => {
+    if (!current) return;
+    setItems((list) => [...list.slice(1), list[0]]);
+    setStreak(0);
+    setEditingPayee(false);
+  }, [current]);
+
+  function savePayee() {
+    if (!current || !payeeDraft.trim()) return setEditingPayee(false);
+    const item = current;
+    startTransition(async () => {
+      const p = await renameTxPayeeAction(item.id, payeeDraft);
+      setItems((list) => list.map((i) => (i.id === item.id ? { ...i, payeeId: p.id, payeeName: p.name, payeeIcon: null } : i)));
+      setEditingPayee(false);
+    });
+  }
+
+  // Raccourcis clavier : Entrée = accepter la suggestion, 1-9 = catégorie, → ou S = passer.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (editingPayee || (e.target as HTMLElement).tagName === "INPUT") return;
+      if (e.key === "Enter" && suggested) pick(suggested);
+      else if (e.key === "ArrowRight" || e.key.toLowerCase() === "s") skip();
+      else if (/^[1-9]$/.test(e.key)) {
+        const c = ordered[Number(e.key) - 1];
+        if (c) pick(c);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pick, skip, suggested, ordered, editingPayee]);
+
+  // File locale épuisée mais il en reste côté serveur : on recharge.
+  useEffect(() => {
+    if (items.length === 0 && total > 0) router.refresh();
+  }, [items.length, total, router]);
+
+  if (!current) {
+    return (
+      <div className="flex flex-col items-center gap-4 py-16 text-center">
+        <div className="animate-pop text-8xl">🎉</div>
+        <h1 className="text-3xl font-black">Tout est rangé !</h1>
+        <p className="max-w-sm text-slate-500">
+          {done > 0 ? `${done} ligne${done > 1 ? "s" : ""} classée${done > 1 ? "s" : ""} pendant cette session. ` : ""}
+          Moola s&apos;occupera des prochaines tout seul autant que possible.
+        </p>
+        <div className="flex gap-2">
+          <Link href="/app/lignes" className="rounded-2xl bg-violet-600 px-5 py-3 font-bold text-white transition hover:scale-105">Voir mes lignes</Link>
+          <Link href="/app/regles" className="rounded-2xl bg-white px-5 py-3 font-bold text-violet-700 shadow transition hover:scale-105">Mes règles</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const icon = current.payeeIcon ?? suggested?.icon ?? (current.amountCents > 0 ? "💰" : "🧾");
+  const ruleHref = `/app/regles?nouvelle=1&libelle=${encodeURIComponent((current.payeeName ?? "").split(" ")[0] ?? "")}`;
+
+  return (
+    <div className="mx-auto max-w-xl space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-black">À trier 📥</h1>
+        <div className="flex items-center gap-3 text-sm font-bold">
+          {streak >= 3 && <span className="animate-pop rounded-full bg-orange-100 px-3 py-1 text-orange-600">🔥 {streak} d&apos;affilée</span>}
+          <span className="text-slate-500">{remaining} restante{remaining > 1 ? "s" : ""}</span>
+        </div>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-violet-100">
+        <div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 transition-all duration-500" style={{ width: `${progress}%` }} />
+      </div>
+
+      <div
+        key={current.id}
+        className={`rounded-3xl bg-white p-6 shadow-xl shadow-violet-100 transition-all duration-200 ${anim === "out" ? "translate-x-8 opacity-0" : "animate-pop"}`}
+      >
+        <div className="flex items-start gap-4">
+          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-4xl">{icon}</span>
+          <div className="min-w-0 flex-1">
+            {editingPayee ? (
+              <form onSubmit={(e) => { e.preventDefault(); savePayee(); }} className="flex gap-2">
+                <input
+                  autoFocus
+                  value={payeeDraft}
+                  onChange={(e) => setPayeeDraft(e.target.value)}
+                  onBlur={savePayee}
+                  className="w-full rounded-xl border-2 border-violet-200 px-3 py-1 text-xl font-black outline-none focus:border-violet-500"
+                />
+              </form>
+            ) : (
+              <button
+                onClick={() => { setPayeeDraft(current.payeeName ?? ""); setEditingPayee(true); }}
+                className="group flex items-center gap-2 text-left text-2xl font-black"
+                title="Corriger le tiers"
+              >
+                <span className="truncate">{current.payeeName ?? current.rawLabel}</span>
+                <Pencil className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-violet-500" />
+              </button>
+            )}
+            <p className="truncate text-sm text-slate-400">{current.rawLabel}</p>
+            <p className="mt-1 text-sm capitalize text-slate-500">{formatDay(current.bookingDate)} · {current.accountName}</p>
+          </div>
+          <p className={`shrink-0 text-2xl font-black ${current.amountCents > 0 ? "text-green-600" : ""}`}>
+            {current.amountCents > 0 ? "+" : ""}{formatCents(current.amountCents)}
+          </p>
+        </div>
+
+        {suggested && (
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-violet-50 to-fuchsia-50 p-4">
+            <Wand2 className="h-5 w-5 text-violet-500" />
+            <p className="flex-1 font-bold">
+              {current.suggestion?.reason === "merchant"
+                ? <>Ce ne serait pas un achat chez {current.payeeName} ? {suggested.icon} {suggested.name}</>
+                : current.suggestion?.reason === "similar"
+                  ? <>Comme d&apos;habitude, {suggested.icon} {suggested.name} ?</>
+                  : <>On dirait du {suggested.icon} {suggested.name}, non ?</>}
+            </p>
+            <button
+              onClick={() => pick(suggested)}
+              disabled={pending}
+              className="flex items-center gap-1 rounded-xl bg-violet-600 px-4 py-2 font-bold text-white transition hover:scale-105 active:scale-95 disabled:opacity-50"
+            >
+              <Check className="h-4 w-4" /> Oui !
+            </button>
+          </div>
+        )}
+
+        <p className="mb-2 mt-5 text-sm font-bold text-slate-500">{suggested ? "Sinon, c'est…" : "C'est quoi ?"}</p>
+        <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts />
+
+        <div className="mt-4 flex items-center justify-between text-sm">
+          <Link href={ruleHref} className="font-bold text-violet-600 hover:underline">⚙️ Créer une règle</Link>
+          <button onClick={skip} className="flex items-center gap-1 font-bold text-slate-400 hover:text-slate-600">
+            Plus tard <SkipForward className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <p className="hidden text-center text-xs text-slate-400 sm:block">
+        Raccourcis : <kbd>Entrée</kbd> accepter · <kbd>1</kbd>-<kbd>9</kbd> catégorie · <kbd>→</kbd> plus tard
+      </p>
+
+      {toast && (
+        <div className="animate-pop fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-2xl bg-slate-900 px-5 py-3 font-bold text-white shadow-2xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

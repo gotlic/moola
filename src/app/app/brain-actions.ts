@@ -1,0 +1,74 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import * as brain from "@/data/brain";
+import { requireUser } from "@/lib/session";
+
+const id = z.uuid();
+const refresh = () => revalidatePath("/app", "layout");
+
+export async function classifyAction(txId: string, categoryId: string) {
+  const user = await requireUser();
+  const res = await brain.classify(user.id, id.parse(txId), id.parse(categoryId));
+  refresh();
+  return { ok: Boolean(res), similar: res?.similar ?? [] };
+}
+
+export async function renameTxPayeeAction(txId: string, name: string) {
+  const user = await requireUser();
+  const clean = z.string().trim().min(1).max(60).parse(name);
+  const p = await brain.setTxPayee(user.id, id.parse(txId), clean);
+  refresh();
+  return { id: p.id, name: p.name };
+}
+
+const condition = z.object({
+  field: z.enum(["label", "payee", "amount"]),
+  op: z.enum(["contains", "equals", "starts_with", "lt", "gt"]),
+  value: z.string().trim().min(1).max(80),
+});
+const ruleInput = z.object({
+  conditions: z.array(condition).min(1).max(5),
+  categoryId: id,
+  priority: z.number().int().min(0).max(100),
+  applyToAll: z.boolean(),
+});
+
+export async function saveRuleAction(ruleId: string | null, input: unknown) {
+  const user = await requireUser();
+  const parsed = ruleInput.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: "Règle incomplète : il faut au moins une condition et une catégorie." };
+  const res = await brain.saveRule(user.id, ruleId ? id.parse(ruleId) : null, parsed.data);
+  refresh();
+  return res ? { ok: true as const, applied: res.applied } : { ok: false as const, error: "Règle introuvable" };
+}
+
+export async function previewRuleAction(conditions: unknown) {
+  const user = await requireUser();
+  const parsed = z.array(condition).min(1).safeParse(conditions);
+  if (!parsed.success) return { count: 0, examples: [] as string[] };
+  return brain.previewRule(user.id, parsed.data);
+}
+
+export async function deleteRuleAction(ruleId: string) {
+  const user = await requireUser();
+  await brain.deleteRule(user.id, id.parse(ruleId));
+  refresh();
+}
+
+export async function updatePayeeAction(payeeId: string, input: unknown) {
+  const user = await requireUser();
+  const data = z
+    .object({ name: z.string().trim().min(1).max(60), icon: z.string().max(16).nullable(), defaultCategoryId: id.nullable() })
+    .parse(input);
+  const res = await brain.updatePayee(user.id, id.parse(payeeId), data);
+  refresh();
+  return res;
+}
+
+export async function deletePayeeAction(payeeId: string) {
+  const user = await requireUser();
+  await brain.deletePayee(user.id, id.parse(payeeId));
+  refresh();
+}

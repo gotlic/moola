@@ -3,6 +3,8 @@ import {
   bigint,
   date,
   index,
+  integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -89,6 +91,25 @@ export const bankAccount = pgTable(
   ],
 );
 
+// Tiers : à qui on paie (ou qui nous paie). Créés automatiquement à l'import.
+export const payee = pgTable(
+  "payee",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // Clé de rapprochement (majuscules, sans accents) : un seul tiers par nom.
+    normName: text("norm_name").notNull(),
+    icon: text("icon"),
+    // Catégorie apprise : les prochaines lignes de ce tiers y vont toutes seules.
+    defaultCategoryId: uuid("default_category_id").references(() => category.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("payee_user_norm_idx").on(t.userId, t.normName)],
+);
+
+export const categorySource = pgEnum("category_source", ["manual", "rule", "payee"]);
+
 export const transactionSource = pgEnum("transaction_source", ["bank", "csv"]);
 
 export const transaction = pgTable(
@@ -106,6 +127,8 @@ export const transaction = pgTable(
     rawLabel: text("raw_label").notNull(),
     counterparty: text("counterparty"),
     categoryId: uuid("category_id").references(() => category.id, { onDelete: "set null" }),
+    categorySource: categorySource("category_source"),
+    payeeId: uuid("payee_id").references(() => payee.id, { onDelete: "set null" }),
     source: transactionSource("source").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
@@ -113,4 +136,20 @@ export const transaction = pgTable(
     uniqueIndex("transaction_dedup_idx").on(t.accountId, t.dedupKey),
     index("transaction_user_date_idx").on(t.userId, t.bookingDate),
   ],
+);
+
+// Règles « si … alors … » définies par l'utilisateur.
+export const rule = pgTable(
+  "rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    conditions: jsonb("conditions").$type<{ field: "label" | "payee" | "amount"; op: "contains" | "equals" | "starts_with" | "lt" | "gt"; value: string }[]>().notNull(),
+    categoryId: uuid("category_id").references(() => category.id, { onDelete: "cascade" }),
+    payeeId: uuid("payee_id").references(() => payee.id, { onDelete: "set null" }),
+    priority: integer("priority").notNull().default(0),
+    hits: integer("hits").notNull().default(0),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [index("rule_user_idx").on(t.userId)],
 );

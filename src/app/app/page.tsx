@@ -1,21 +1,33 @@
 import Link from "next/link";
 import { listAccounts, listTransactions } from "@/data/banking";
 import { listCategories } from "@/data/categories";
+import { countToSort } from "@/data/brain";
 import { formatCents } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
 export default async function Dashboard() {
   const user = await requireUser();
-  const [categories, accounts, recent] = await Promise.all([
+  const [categories, accounts, recent, toSort] = await Promise.all([
     listCategories(user.id),
     listAccounts(user.id),
     listTransactions(user.id, 5),
+    countToSort(user.id),
   ]);
   const total = accounts.reduce((s, a) => s + (a.balanceCents ?? 0), 0);
 
   return (
     <div className="space-y-6">
       <h1 className="animate-pop text-3xl font-black">Salut {user.name} 👋</h1>
+      {toSort > 0 && (
+        <Link href="/app/trier" className="animate-pop flex items-center gap-4 rounded-3xl bg-gradient-to-r from-amber-400 to-orange-500 p-5 text-white shadow-xl shadow-orange-100 transition hover:-translate-y-1">
+          <span className="text-5xl">📥</span>
+          <div className="flex-1">
+            <p className="text-xl font-black">{toSort} ligne{toSort > 1 ? "s" : ""} à trier</p>
+            <p className="text-white/90">Moola a déjà des idées pour toi, ça prend 2 minutes 😉</p>
+          </div>
+          <span className="text-2xl font-black">→</span>
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Link href="/app/comptes" className="rounded-3xl bg-gradient-to-br from-violet-600 to-fuchsia-500 p-6 text-white shadow-xl shadow-violet-200 transition hover:-translate-y-1">
           <p className="text-5xl">🏦</p>
@@ -45,7 +57,7 @@ export default async function Dashboard() {
           <ul className="mt-3 space-y-2">
             {recent.map((l) => (
               <li key={l.id} className="flex justify-between gap-3">
-                <span className="truncate">{l.categoryIcon ?? "❔"} {l.counterparty ?? l.rawLabel}</span>
+                <span className="truncate">{l.categoryIcon ?? "❔"} {l.payeeName ?? l.rawLabel}</span>
                 <span className={`shrink-0 font-bold ${l.amountCents > 0 ? "text-green-600" : ""}`}>{formatCents(l.amountCents)}</span>
               </li>
             ))}

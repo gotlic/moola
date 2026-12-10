@@ -15,6 +15,13 @@
       "when": 1796902373235,
       "tag": "0001_banking",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796903472914,
+      "tag": "0002_brain",
+      "breakpoints": true
     }
   ]
 }

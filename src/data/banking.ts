@@ -2,8 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, desc, eq, max, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bankAccount, bankConnection, category, transaction } from "@/db/schema";
+import { bankAccount, bankConnection, category, payee, transaction } from "@/db/schema";
 import type { BankProvider, ProviderAccount } from "@/lib/banking/types";
+import { enrichUser } from "./brain";
 
 // Toutes les fonctions exigent le userId du propriétaire : aucune donnée ne fuit entre utilisateurs.
 
@@ -52,6 +53,7 @@ export async function insertLines(userId: string, accountId: string, lines: Inco
     const res = await db.insert(transaction).values(chunk).onConflictDoNothing().returning({ id: transaction.id });
     inserted += res.length;
   }
+  if (inserted > 0) await enrichUser(userId);
   return inserted;
 }
 
@@ -107,6 +109,10 @@ export async function listTransactions(userId: string, limit = 200) {
       amountCents: transaction.amountCents,
       rawLabel: transaction.rawLabel,
       counterparty: transaction.counterparty,
+      payeeName: payee.name,
+      payeeIcon: payee.icon,
+      categoryId: transaction.categoryId,
+      categorySource: transaction.categorySource,
       accountName: bankAccount.name,
       accountIcon: bankAccount.icon,
       categoryIcon: category.icon,
@@ -116,6 +122,7 @@ export async function listTransactions(userId: string, limit = 200) {
     .from(transaction)
     .innerJoin(bankAccount, eq(bankAccount.id, transaction.accountId))
     .leftJoin(category, eq(category.id, transaction.categoryId))
+    .leftJoin(payee, eq(payee.id, transaction.payeeId))
     .where(eq(transaction.userId, userId))
     .orderBy(desc(transaction.bookingDate), desc(transaction.createdAt))
     .limit(limit);

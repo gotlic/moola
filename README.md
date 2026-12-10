@@ -35,5 +35,5 @@ Le code bancaire passe par l'interface `BankProvider` (`src/lib/banking/types.ts
 
 1. ✅ Socle : comptes utilisateurs, isolation, catégories avec icônes
 2. ✅ Import des lignes via Enable Banking (+ CSV en secours)
-3. Tiers, suggestions « ce ne serait pas un achat chez… ? » et règles
+3. ✅ Tiers, suggestions « ce ne serait pas un achat chez… ? » et règles
 4. Expérience ludique : tri façon swipe, récap du mois, défis
