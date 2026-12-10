@@ -51,8 +51,7 @@ export function CategoryGrid({
           key={c.id}
           disabled={disabled}
           onClick={() => onPick(c)}
-          className={`relative flex flex-col items-center gap-1 rounded-2xl p-2 transition hover:-translate-y-0.5 hover:shadow-md active:scale-95 disabled:opacity-50 ${highlight === c.id ? "ring-2 ring-violet-500" : ""}`}
-          style={{ backgroundColor: `${c.color}1f` }}
+          className={`relative flex flex-col items-center gap-1 rounded-2xl border border-slate-200 bg-white p-2 transition hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-md active:scale-95 disabled:opacity-50 ${highlight === c.id ? "ring-2 ring-violet-500" : ""}`}
         >
           {showShortcuts && i < 9 && (
             <kbd className="absolute left-1.5 top-1 hidden text-[10px] font-bold text-slate-400 sm:block">{i + 1}</kbd>

@@ -60,8 +60,8 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                 <button
                   key={c.id}
                   onClick={() => open(c)}
-                  style={{ animationDelay: `${i * 30}ms`, backgroundColor: `${c.color}1a` }}
-                  className="animate-pop group flex flex-col items-center gap-2 rounded-3xl p-4 transition hover:-translate-y-1 hover:shadow-lg"
+                  style={{ animationDelay: `${i * 30}ms` }}
+                  className="animate-pop group flex flex-col items-center gap-2 rounded-3xl border border-slate-200 bg-white p-4 transition hover:-translate-y-1 hover:border-violet-300 hover:shadow-lg"
                 >
                   <span
                     className="hover-wiggle flex h-14 w-14 items-center justify-center rounded-2xl text-3xl shadow-sm"
