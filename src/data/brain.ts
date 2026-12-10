@@ -141,6 +141,9 @@ export async function sortingQueue(userId: string, limit = 60, accountId?: strin
       accountName: bankAccount.name,
       accountLogo: bankAccount.logo,
       alertReason: transaction.alertReason,
+      reminderNote: transaction.reminderNote,
+      reminderDue: transaction.reminderDue,
+      reminderDoneAt: transaction.reminderDoneAt,
     })
     .from(transaction)
     .innerJoin(bankAccount, eq(bankAccount.id, transaction.accountId))

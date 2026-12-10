@@ -7,6 +7,7 @@ import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { BankLogo } from "@/components/bank-logo";
 import { RenamedBadge } from "@/components/renamed-badge";
 import { IdentifyPanel } from "@/components/identify-panel";
+import { ReminderBadge, ReminderPanel } from "@/components/reminder";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, alertLabel, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction, resolveAlertAction } from "../brain-actions";
@@ -26,6 +27,9 @@ type Line = {
   categoryColor: string | null;
   alertReason: AlertReason | null;
   alertNote: string | null;
+  reminderNote: string | null;
+  reminderDue: string | null;
+  reminderDoneAt: Date | null;
   accountName: string;
   accountIcon: string;
   accountLogo: string | null;
@@ -131,6 +135,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                       <span className="truncate">{l.payeeIcon ? `${l.payeeIcon} ` : ""}{l.payeeName ?? l.rawLabel}</span>
                       {l.payeeRenamed && <RenamedBadge rawLabel={l.rawLabel} />}
                       {l.alertReason && <AlertBadge reason={l.alertReason} note={l.alertNote} />}
+                      <ReminderBadge r={l} />
                     </p>
                     <p className="flex items-center gap-1 truncate text-xs text-slate-400"><BankLogo logo={l.accountLogo} icon={l.accountIcon} size="xs" /> {l.accountName} · {l.rawLabel}</p>
                   </div>
@@ -166,6 +171,14 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
               </div>
               <button onClick={() => setOpen(null)} className="rounded-full p-1 hover:bg-slate-100" aria-label="Fermer"><X className="h-5 w-5" /></button>
             </div>
+            <ReminderPanel
+              key={`r-${open.id}`}
+              txId={open.id}
+              rawLabel={open.rawLabel}
+              amountCents={open.amountCents}
+              r={open}
+              onDone={(m, next) => { setOpen({ ...open, ...next, reminderDoneAt: next.reminderDoneAt ? new Date() : null }); setMsg(m); setTimeout(() => setMsg(null), 2500); }}
+            />
             <IdentifyPanel key={open.id} txId={open.id} rawLabel={open.rawLabel} categories={categories} onApply={applyIdentified} disabled={pending} />
             {open.alertReason ? (
               <div className="space-y-2 rounded-2xl bg-amber-50 p-4">

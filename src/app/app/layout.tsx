@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { LogoutButton } from "@/components/logout-button";
 import { countAlerts } from "@/data/alerts";
+import { countReminders } from "@/data/reminders";
 import { countToSort } from "@/data/brain";
 import { requireUser } from "@/lib/session";
 
@@ -16,7 +17,7 @@ const NAV = [
 
 export default async function AppLayout({ children }: LayoutProps<"/app">) {
   const user = await requireUser();
-  const [toSort, alertCount] = await Promise.all([countToSort(user.id), countAlerts(user.id)]);
+  const [toSort, alertCount, reminders] = await Promise.all([countToSort(user.id), countAlerts(user.id), countReminders(user.id)]);
   return (
     <div className="flex flex-1 flex-col">
       <header className="sticky top-0 z-40 border-b border-violet-100 bg-white/80 backdrop-blur">
@@ -30,6 +31,11 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
                 {"alerts" in n && alertCount > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-black text-white" title="Lignes à vérifier">
                     ⚠️
+                  </span>
+                )}
+                {"alerts" in n && alertCount === 0 && reminders.late > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-black text-white" title="Rappels à faire">
+                    🔔
                   </span>
                 )}
                 {"badge" in n && toSort > 0 && (

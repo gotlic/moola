@@ -52,3 +52,38 @@ test("alertes automatiques et manuelles", async () => {
   assert.equal(await alerts.countAlerts(alice), 3);
   assert.equal(await alerts.detectAlerts(alice, [cafe.id]), 0);
 });
+
+test("rappels : posés, comptés, soldés tout seuls par le remboursement, et cloisonnés", async () => {
+  const reminders = await import("@/data/reminders");
+  const { looksLikeBankFee } = await import("@/lib/reminder-presets");
+  assert.ok(looksLikeBankFee("COMMISSION INTERVENTION 12/11", -800));
+  assert.ok(looksLikeBankFee("FRAIS REJET PRLV", -2000));
+  assert.ok(!looksLikeBankFee("CB CARREFOUR", -800));
+  assert.ok(!looksLikeBankFee("REMBOURSEMENT FRAIS", 800), "un crédit n'est pas un frais");
+
+  const u = `test-rappel-${randomUUID()}`;
+  const v = `test-rappel-v-${randomUUID()}`;
+  await db.insert(user).values([{ id: u, name: "U", email: `${u}@test.dev` }, { id: v, name: "V", email: `${v}@test.dev` }]);
+  try {
+    const acc = await banking.createManualAccount(u, "Courant", "Test", "🏦");
+    await banking.insertLines(u, acc, [
+      { bookingDate: "2026-11-12", amountCents: -800, rawLabel: "COMMISSION INTERVENTION" },
+      { bookingDate: "2026-11-13", amountCents: -2000, rawLabel: "FRAIS REJET PRLV" },
+    ], "csv");
+    const [c1, c2] = (await banking.listTransactions(u)).sort((a, b) => a.bookingDate.localeCompare(b.bookingDate));
+    assert.equal(await reminders.setReminder(v, c1.id, "pirate", null), false, "pas chez les autres");
+    await reminders.setReminder(u, c1.id, "Commission à faire annuler", "2026-11-20");
+    await reminders.setReminder(u, c2.id, "Commission à faire annuler", null);
+    assert.deepEqual(await reminders.countReminders(u, "2026-12-01"), { open: 2, late: 1 });
+    assert.equal((await banking.listTransactions(u, { onlyReminders: true }))[0].id, c1.id, "le plus urgent d'abord");
+
+    // La banque rembourse 8 € : le rappel correspondant se coche tout seul.
+    await banking.insertLines(u, acc, [{ bookingDate: "2026-12-02", amountCents: 800, rawLabel: "REMB COMMISSION" }], "csv");
+    assert.deepEqual(await reminders.countReminders(u, "2026-12-03"), { open: 1, late: 0 });
+    const done = (await banking.listTransactions(u)).find((l) => l.id === c1.id)!;
+    assert.ok(done.reminderDoneAt);
+    assert.deepEqual(await reminders.countReminders(v), { open: 0, late: 0 });
+  } finally {
+    await db.delete(user).where(inArray(user.id, [u, v]));
+  }
+});

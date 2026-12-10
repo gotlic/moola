@@ -6,6 +6,7 @@ import { bankAccount, bankConnection, category, payee, transaction } from "@/db/
 import type { Bank, BankProvider, ProviderAccount } from "@/lib/banking/types";
 import { normalize } from "@/lib/brain/clean";
 import { detectAlerts } from "./alerts";
+import { autoResolveReminders } from "./reminders";
 import { enrichUser, isRenamedPayee } from "./brain";
 
 // Toutes les fonctions exigent le userId du propriétaire : aucune donnée ne fuit entre utilisateurs.
@@ -58,6 +59,7 @@ export async function insertLines(userId: string, accountId: string, lines: Inco
   if (insertedIds.length > 0) {
     await enrichUser(userId);
     await detectAlerts(userId, insertedIds);
+    await autoResolveReminders(userId, insertedIds);
   }
   return insertedIds.length;
 }
@@ -109,9 +111,9 @@ export async function listAccounts(userId: string) {
 
 export async function listTransactions(
   userId: string,
-  opts: { limit?: number; accountId?: string | null; onlyAlerts?: boolean; search?: string } = {},
+  opts: { limit?: number; accountId?: string | null; onlyAlerts?: boolean; onlyReminders?: boolean; search?: string } = {},
 ) {
-  const { limit = 200, accountId, onlyAlerts } = opts;
+  const { limit = 200, accountId, onlyAlerts, onlyReminders } = opts;
   const q = opts.search?.trim();
   // On échappe % et _ : la recherche est littérale, pas un motif SQL.
   const pattern = q ? `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%` : null;
@@ -128,6 +130,9 @@ export async function listTransactions(
       categorySource: transaction.categorySource,
       alertReason: transaction.alertReason,
       alertNote: transaction.alertNote,
+      reminderNote: transaction.reminderNote,
+      reminderDue: transaction.reminderDue,
+      reminderDoneAt: transaction.reminderDoneAt,
       accountId: transaction.accountId,
       accountName: bankAccount.name,
       accountIcon: bankAccount.icon,
@@ -145,12 +150,17 @@ export async function listTransactions(
         eq(transaction.userId, userId),
         accountId ? eq(transaction.accountId, accountId) : undefined,
         onlyAlerts ? isNotNull(transaction.alertReason) : undefined,
+        onlyReminders ? and(isNotNull(transaction.reminderNote), isNull(transaction.reminderDoneAt)) : undefined,
         pattern
           ? or(ilike(transaction.rawLabel, pattern), ilike(transaction.counterparty, pattern), ilike(payee.name, pattern))
           : undefined,
       ),
     )
-    .orderBy(desc(transaction.bookingDate), desc(transaction.createdAt))
+    .orderBy(
+      ...(onlyReminders ? [sql`${transaction.reminderDue} asc nulls last`] : []),
+      desc(transaction.bookingDate),
+      desc(transaction.createdAt),
+    )
     .limit(limit)
     .then((rows) => rows.map((r) => ({ ...r, payeeRenamed: isRenamedPayee(r.payeeName, r.rawLabel, r.counterparty) })));
 }

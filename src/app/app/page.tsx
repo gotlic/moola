@@ -2,18 +2,20 @@ import Link from "next/link";
 import { listAccounts, listTransactions } from "@/data/banking";
 import { listCategories } from "@/data/categories";
 import { countAlerts } from "@/data/alerts";
+import { countReminders } from "@/data/reminders";
 import { countToSort } from "@/data/brain";
 import { formatCents } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
 export default async function Dashboard() {
   const user = await requireUser();
-  const [categories, accounts, recent, toSort, alertCount] = await Promise.all([
+  const [categories, accounts, recent, toSort, alertCount, reminderCount] = await Promise.all([
     listCategories(user.id),
     listAccounts(user.id),
     listTransactions(user.id, { limit: 5 }),
     countToSort(user.id),
     countAlerts(user.id),
+    countReminders(user.id),
   ]);
   const total = accounts.reduce((s, a) => s + (a.balanceCents ?? 0), 0);
 
@@ -38,6 +40,18 @@ export default async function Dashboard() {
             <p className="text-amber-800">Doublons possibles, montants inhabituels ou lignes que tu as marquées.</p>
           </div>
           <span className="text-2xl font-black text-amber-700">→</span>
+        </Link>
+      )}
+      {reminderCount.open > 0 && (
+        <Link href="/app/lignes?filtre=rappels" className={`animate-pop flex items-center gap-4 rounded-3xl border-2 p-5 transition hover:-translate-y-1 ${reminderCount.late > 0 ? "border-red-200 bg-red-50" : "border-sky-200 bg-sky-50"}`}>
+          <span className="text-4xl">🔔</span>
+          <div className="flex-1">
+            <p className={`text-lg font-black ${reminderCount.late > 0 ? "text-red-900" : "text-sky-900"}`}>
+              {reminderCount.open} rappel{reminderCount.open > 1 ? "s" : ""} en cours{reminderCount.late > 0 ? `, dont ${reminderCount.late} à faire maintenant` : ""}
+            </p>
+            <p className="text-slate-600">Commissions à faire annuler, remboursements attendus…</p>
+          </div>
+          <span className="text-2xl font-black text-slate-500">→</span>
         </Link>
       )}
       <div className="grid gap-4 sm:grid-cols-2">

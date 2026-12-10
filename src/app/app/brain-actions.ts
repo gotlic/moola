@@ -5,6 +5,7 @@ import { z } from "zod";
 import * as alerts from "@/data/alerts";
 import * as brain from "@/data/brain";
 import * as categories from "@/data/categories";
+import * as reminders from "@/data/reminders";
 import { identifyMerchant } from "@/lib/identify";
 import { requireUser } from "@/lib/session";
 
@@ -120,4 +121,25 @@ export async function identifyAction(txId: string) {
   if (!res.ok) return res;
   const cat = res.result.categoryName ? cats.find((c) => c.name === res.result.categoryName) : undefined;
   return { ok: true as const, result: { ...res.result, categoryId: cat?.id ?? null } };
+}
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export async function setReminderAction(txId: string, note: string, due: string | null) {
+  const user = await requireUser();
+  const clean = z.string().trim().min(1, "Dis-moi quoi te rappeler").max(200).parse(note);
+  await reminders.setReminder(user.id, id.parse(txId), clean, due ? day.parse(due) : null);
+  refresh();
+}
+
+export async function completeReminderAction(txId: string) {
+  const user = await requireUser();
+  await reminders.completeReminder(user.id, id.parse(txId));
+  refresh();
+}
+
+export async function removeReminderAction(txId: string) {
+  const user = await requireUser();
+  await reminders.removeReminder(user.id, id.parse(txId));
+  refresh();
 }

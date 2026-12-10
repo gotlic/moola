@@ -3,6 +3,7 @@ import { z } from "zod";
 import { countToSort, enrichUser } from "@/data/brain";
 import { getOwnedAccount, listAccounts, listTransactions } from "@/data/banking";
 import { countAlerts } from "@/data/alerts";
+import { countReminders } from "@/data/reminders";
 import { listCategories } from "@/data/categories";
 import { AccountPicker } from "@/components/account-picker";
 import { formatCents } from "@/lib/format";
@@ -16,7 +17,9 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 export default async function LignesPage({ searchParams }: PageProps<"/app/lignes">) {
   const user = await requireUser();
   const sp = await searchParams;
-  const onlyAlerts = one(sp.filtre) === "alertes";
+  const filtre = one(sp.filtre);
+  const onlyAlerts = filtre === "alertes";
+  const onlyReminders = filtre === "rappels";
   const search = (one(sp.q) ?? "").slice(0, 80).trim();
   const limit = Math.min(Math.max(Number(one(sp.n)) || PAGE, PAGE), 5000);
   const rawAccount = one(sp.compte);
@@ -25,21 +28,24 @@ export default async function LignesPage({ searchParams }: PageProps<"/app/ligne
     rawAccount && z.uuid().safeParse(rawAccount).success && (await getOwnedAccount(user.id, rawAccount)) ? rawAccount : null;
 
   await enrichUser(user.id, true); // lignes importées avant l'arrivée des tiers
-  const [lines, accounts, categories, toSort, alertCount] = await Promise.all([
-    listTransactions(user.id, { limit: limit + 1, accountId, onlyAlerts, search }),
+  const [lines, accounts, categories, toSort, alertCount, reminderCount] = await Promise.all([
+    listTransactions(user.id, { limit: limit + 1, accountId, onlyAlerts, onlyReminders, search }),
     listAccounts(user.id),
     listCategories(user.id),
     countToSort(user.id, accountId ?? undefined),
     countAlerts(user.id),
+    countReminders(user.id),
   ]);
   const hasMore = lines.length > limit;
   const shown = hasMore ? lines.slice(0, limit) : lines;
 
-  const href = (o: { compte?: string | null; filtre?: boolean; n?: number }) => {
+  const current = onlyAlerts ? "alertes" : onlyReminders ? "rappels" : null;
+  const href = (o: { compte?: string | null; filtre?: "alertes" | "rappels" | null; n?: number }) => {
     const p = new URLSearchParams();
     const compte = o.compte === undefined ? accountId : o.compte;
     if (compte) p.set("compte", compte);
-    if (o.filtre ?? onlyAlerts) p.set("filtre", "alertes");
+    const f = o.filtre === undefined ? current : o.filtre;
+    if (f) p.set("filtre", f);
     if (search) p.set("q", search);
     if (o.n) p.set("n", String(o.n));
     const qs = p.toString();
@@ -61,9 +67,12 @@ export default async function LignesPage({ searchParams }: PageProps<"/app/ligne
       <AccountPicker accounts={accounts} current={accountId} hrefFor={(id) => href({ compte: id })} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
-          <Link href={href({ filtre: false })} className={tab(!onlyAlerts)}>Toutes</Link>
-          <Link href={href({ filtre: true })} className={tab(onlyAlerts)}>
+          <Link href={href({ filtre: null })} className={tab(!current)}>Toutes</Link>
+          <Link href={href({ filtre: "alertes" })} className={tab(onlyAlerts)}>
             ⚠️ À vérifier{alertCount > 0 ? ` (${alertCount})` : ""}
+          </Link>
+          <Link href={href({ filtre: "rappels" })} className={tab(onlyReminders)}>
+            🔔 Rappels{reminderCount.open > 0 ? ` (${reminderCount.open})` : ""}
           </Link>
         </div>
         <SearchBox />
@@ -73,6 +82,12 @@ export default async function LignesPage({ searchParams }: PageProps<"/app/ligne
         <div className="rounded-3xl border-2 border-dashed border-violet-200 p-10 text-center">
           <p className="text-6xl">🔍</p>
           <p className="mt-3 text-lg font-bold">Aucune ligne ne contient « {search} »</p>
+        </div>
+      ) : onlyReminders && shown.length === 0 ? (
+        <div className="rounded-3xl border-2 border-dashed border-sky-200 p-10 text-center">
+          <p className="text-6xl">🔕</p>
+          <p className="mt-3 text-lg font-bold">Aucun rappel en cours</p>
+          <p className="text-slate-500">Ouvre une ligne et touche « 🔔 Me le rappeler » : une commission à faire annuler, un remboursement à surveiller…</p>
         </div>
       ) : onlyAlerts && shown.length === 0 ? (
         <div className="rounded-3xl border-2 border-dashed border-green-200 p-10 text-center">

@@ -8,6 +8,8 @@ import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { BankLogo } from "@/components/bank-logo";
 import { RenamedBadge } from "@/components/renamed-badge";
 import { IdentifyPanel } from "@/components/identify-panel";
+import { ReminderPanel } from "@/components/reminder";
+import { looksLikeBankFee } from "@/lib/reminder-presets";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction } from "../brain-actions";
@@ -24,6 +26,9 @@ type Item = {
   accountName: string;
   accountLogo: string | null;
   alertReason: AlertReason | null;
+  reminderNote: string | null;
+  reminderDue: string | null;
+  reminderDoneAt: Date | null;
   suggestion: { categoryId: string; reason: "merchant" | "similar" | "keyword" } | null;
 };
 
@@ -46,6 +51,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
   const [payeeDraft, setPayeeDraft] = useState("");
   const [anim, setAnim] = useState<"in" | "out">("in");
   const [flagging, setFlagging] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [flagNote, setFlagNote] = useState("");
   const [pending, startTransition] = useTransition();
 
@@ -80,6 +86,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
         setStreak((s) => s + 1);
         setAnim("in");
         setEditingPayee(false);
+        setReminding(false);
         const name = item.payeeName ?? "ce tiers";
         flash(
           res.similar.length
@@ -120,6 +127,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
     setItems((list) => [...list.slice(1), list[0]]);
     setStreak(0);
     setEditingPayee(false);
+    setReminding(false);
   }, [current]);
 
   function flag() {
@@ -268,6 +276,23 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
             <p className="rounded-2xl bg-amber-50 p-5 font-bold text-amber-700">🤔 Pas d&apos;idée pour celle-ci, choisis une catégorie à droite.</p>
           )}
 
+          {(reminding || current.reminderNote || looksLikeBankFee(current.rawLabel, current.amountCents)) && (
+            <ReminderPanel
+              key={`r-${current.id}`}
+              txId={current.id}
+              rawLabel={current.rawLabel}
+              amountCents={current.amountCents}
+              r={current}
+              startOpen={reminding && !current.reminderNote}
+              onDone={(m, next) => {
+                const it = current;
+                setItems((list) => list.map((i) => (i.id === it.id ? { ...i, ...next, reminderDoneAt: next.reminderDoneAt ? new Date() : null } : i)));
+                setReminding(false);
+                flash(m);
+              }}
+            />
+          )}
+
           <IdentifyPanel key={current.id} txId={current.id} rawLabel={current.rawLabel} categories={categories} onApply={applyIdentified} disabled={pending} />
 
           {flagging && (
@@ -290,6 +315,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
 
           <div className="mt-auto flex items-center justify-between gap-3 text-sm">
             <Link href={ruleHref} className="font-bold text-violet-600 hover:underline">⚙️ Créer une règle</Link>
+            <button onClick={() => setReminding(true)} className="font-bold text-sky-600 hover:text-sky-700">🔔 Rappel</button>
             <button onClick={() => setFlagging(true)} className="font-bold text-amber-600 hover:text-amber-700">⚠️ Inexpliquée</button>
             <button onClick={skip} className="flex items-center gap-1 font-bold text-slate-400 hover:text-slate-600">
               Plus tard <SkipForward className="h-4 w-4" /> <kbd className="text-xs">→</kbd>

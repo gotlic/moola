@@ -151,6 +151,12 @@ export const transaction = pgTable(
     alertNote: text("alert_note"),
     // Alerte levée par l'utilisateur : la détection automatique ne la reposera pas.
     alertDismissed: boolean("alert_dismissed").notNull().default(false),
+    // Rappel posé par l'utilisateur (ex. « commission à faire annuler »), avec une échéance facultative.
+    reminderNote: text("reminder_note"),
+    reminderDue: date("reminder_due"),
+    reminderDoneAt: timestamp("reminder_done_at"),
+    // Ligne qui a soldé le rappel automatiquement (ex. le remboursement de la commission).
+    reminderResolvedBy: uuid("reminder_resolved_by"),
     source: transactionSource("source").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
