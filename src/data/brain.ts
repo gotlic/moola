@@ -127,6 +127,7 @@ export async function sortingQueue(userId: string, limit = 60, accountId?: strin
       payeeName: payee.name,
       payeeIcon: payee.icon,
       accountName: bankAccount.name,
+      accountLogo: bankAccount.logo,
       alertReason: transaction.alertReason,
     })
     .from(transaction)

@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { BankLogo } from "./bank-logo";
 
-type Acc = { id: string; name: string; bankName: string | null; icon: string };
+type Acc = { id: string; name: string; bankName: string; icon: string; logo: string | null };
 
 /** Barre de pastilles « Tous / compte 1 / compte 2 » pilotée par ?compte=<id>. */
 export function AccountPicker({
@@ -25,7 +26,7 @@ export function AccountPicker({
       </Link>
       {accounts.map((a) => (
         <Link key={a.id} href={hrefFor(a.id)} className={pill(current === a.id)}>
-          <span className="text-xl">{a.icon}</span>
+          <BankLogo logo={a.logo} icon={a.icon} bankName={a.bankName} />
           <span className="text-left leading-tight">
             <span className="block font-bold">{a.name}</span>
             {a.bankName && <span className={`block text-xs ${current === a.id ? "text-white/80" : "text-slate-400"}`}>{a.bankName}</span>}

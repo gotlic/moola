@@ -1,9 +1,10 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, desc, eq, ilike, isNotNull, max, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { bankAccount, bankConnection, category, payee, transaction } from "@/db/schema";
-import type { BankProvider, ProviderAccount } from "@/lib/banking/types";
+import type { Bank, BankProvider, ProviderAccount } from "@/lib/banking/types";
+import { normalize } from "@/lib/brain/clean";
 import { detectAlerts } from "./alerts";
 import { enrichUser } from "./brain";
 
@@ -88,6 +89,7 @@ export async function listAccounts(userId: string) {
       bankName: bankAccount.bankName,
       iban: bankAccount.iban,
       icon: bankAccount.icon,
+      logo: bankAccount.logo,
       balanceCents: bankAccount.balanceCents,
       balanceAt: bankAccount.balanceAt,
       connectionId: bankAccount.connectionId,
@@ -129,6 +131,7 @@ export async function listTransactions(
       accountId: transaction.accountId,
       accountName: bankAccount.name,
       accountIcon: bankAccount.icon,
+      accountLogo: bankAccount.logo,
       categoryIcon: category.icon,
       categoryName: category.name,
       categoryColor: category.color,
@@ -188,6 +191,34 @@ export async function activateConnection(
         });
     }
   });
+}
+
+// Noms usuels → nom chez l'agrégateur.
+const BANK_ALIASES: Record<string, string> = { BOURSOBANK: "BOURSORAMA BANQUE", BOURSORAMA: "BOURSORAMA BANQUE", SUMERIA: "SUMERIA" };
+
+/** Retrouve le logo officiel d'une banque dans la liste de l'agrégateur (https uniquement). */
+export function findBankLogo(bankName: string, banks: Bank[]) {
+  const n = normalize(bankName);
+  const target = BANK_ALIASES[n] ?? n;
+  const hit = banks.find((b) => normalize(b.name) === target) ?? banks.find((b) => normalize(b.name).startsWith(target));
+  return hit?.logo?.startsWith("https://") ? hit.logo : null;
+}
+
+/** Complète le logo des comptes qui n'en ont pas encore. Renvoie le nombre de comptes mis à jour. */
+export async function fillBankLogos(userId: string, banks: Bank[]) {
+  if (banks.length === 0) return 0;
+  const missing = await db
+    .select({ id: bankAccount.id, bankName: bankAccount.bankName })
+    .from(bankAccount)
+    .where(and(eq(bankAccount.userId, userId), isNull(bankAccount.logo)));
+  let n = 0;
+  for (const a of missing) {
+    const logo = findBankLogo(a.bankName, banks);
+    if (!logo) continue;
+    await db.update(bankAccount).set({ logo }).where(and(eq(bankAccount.id, a.id), eq(bankAccount.userId, userId)));
+    n++;
+  }
+  return n;
 }
 
 export async function failConnection(userId: string, connectionId: string, error: string) {

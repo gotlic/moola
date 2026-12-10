@@ -119,3 +119,21 @@ test("filtre par compte et recherche : littérale, insensible à la casse, sans 
   assert.equal((await banking.listTransactions(alice, { search: "100%" })).length, 1, "% est cherché tel quel");
   assert.equal((await banking.listTransactions(alice, { search: "%" })).length, 1);
 });
+
+test("logos officiels : retrouvés par nom ou alias, https seulement, chez soi seulement", async () => {
+  const banks = [
+    { name: "Boursorama Banque", country: "FR", logo: "https://enablebanking.com/brands/FR/Boursorama/" },
+    { name: "Crédit Mutuel", country: "FR", logo: "https://enablebanking.com/brands/FR/CreditMutuel/" },
+    { name: "Banque Louche", country: "FR", logo: "http://exemple.test/logo.png" },
+  ];
+  assert.equal(banking.findBankLogo("Boursobank", banks), banks[0].logo);
+  assert.equal(banking.findBankLogo("CREDIT MUTUEL", banks), banks[1].logo);
+  assert.equal(banking.findBankLogo("Banque Louche", banks), null, "pas de http");
+  assert.equal(banking.findBankLogo("Inconnue", banks), null);
+
+  const a = await banking.createManualAccount(alice, "Bourso", "Boursorama Banque", "🏦");
+  const b = await banking.createManualAccount(bob, "Bourso Bob", "Boursorama Banque", "🏦");
+  assert.ok((await banking.fillBankLogos(alice, banks)) >= 1);
+  assert.equal((await banking.listAccounts(alice)).find((x) => x.id === a)?.logo, banks[0].logo);
+  assert.equal((await banking.listAccounts(bob)).find((x) => x.id === b)?.logo, null, "rien chez Bob");
+});

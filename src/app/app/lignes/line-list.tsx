@@ -4,6 +4,7 @@ import { Pencil, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
+import { BankLogo } from "@/components/bank-logo";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, alertLabel, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction, resolveAlertAction } from "../brain-actions";
@@ -24,6 +25,7 @@ type Line = {
   alertNote: string | null;
   accountName: string;
   accountIcon: string;
+  accountLogo: string | null;
 };
 
 const SOURCE = { manual: "rangée par toi", rule: "rangée par une règle", payee: "rangée automatiquement" };
@@ -111,7 +113,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                       <span className="truncate">{l.payeeIcon ? `${l.payeeIcon} ` : ""}{l.payeeName ?? l.rawLabel}</span>
                       {l.alertReason && <AlertBadge reason={l.alertReason} note={l.alertNote} />}
                     </p>
-                    <p className="truncate text-xs text-slate-400">{l.accountIcon} {l.accountName} · {l.rawLabel}</p>
+                    <p className="flex items-center gap-1 truncate text-xs text-slate-400"><BankLogo logo={l.accountLogo} icon={l.accountIcon} size="xs" /> {l.accountName} · {l.rawLabel}</p>
                   </div>
                   <span className={`shrink-0 font-black ${l.amountCents > 0 ? "text-green-600" : "text-slate-800"}`}>
                     {l.amountCents > 0 ? "+" : ""}{formatCents(l.amountCents)}

@@ -1,4 +1,5 @@
-import { listAccounts } from "@/data/banking";
+import { fillBankLogos, listAccounts } from "@/data/banking";
+import { BankLogo } from "@/components/bank-logo";
 import { getProvider } from "@/lib/banking";
 import type { Bank } from "@/lib/banking/types";
 import { formatCents, maskIban } from "@/lib/format";
@@ -17,13 +18,15 @@ const BANNERS: Record<string, { text: string; tone: string }> = {
 export default async function ComptesPage({ searchParams }: PageProps<"/app/comptes">) {
   const user = await requireUser();
   const { bank: bankStatus, added } = await searchParams;
-  const accounts = await listAccounts(user.id);
+  let accounts = await listAccounts(user.id);
   const provider = getProvider();
   let banks: Bank[] = [];
   let banksError = false;
   if (provider) {
     try {
       banks = await provider.listBanks("FR");
+      // Les comptes sans logo récupèrent le logo officiel de leur banque.
+      if (accounts.some((a) => !a.logo) && (await fillBankLogos(user.id, banks)) > 0) accounts = await listAccounts(user.id);
     } catch {
       banksError = true;
     }
@@ -62,7 +65,7 @@ export default async function ComptesPage({ searchParams }: PageProps<"/app/comp
             return (
               <div key={a.id} style={{ animationDelay: `${i * 40}ms` }} className="animate-pop rounded-3xl bg-white p-5 shadow">
                 <div className="flex items-start gap-3">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-2xl">{a.icon}</span>
+                  <BankLogo logo={a.logo} icon={a.icon} bankName={a.bankName} size="lg" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-black">{a.name}</p>
                     <p className="text-sm text-slate-500">{a.bankName}{maskIban(a.iban) ? ` · ${maskIban(a.iban)}` : ""}</p>

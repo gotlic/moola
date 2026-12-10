@@ -84,6 +84,8 @@ export const bankAccount = pgTable(
     balanceCents: bigint("balance_cents", { mode: "number" }),
     balanceAt: timestamp("balance_at"),
     icon: text("icon").notNull().default("🏦"),
+    // Logo officiel de la banque (URL https fournie par l'agrégateur).
+    logo: text("logo"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [

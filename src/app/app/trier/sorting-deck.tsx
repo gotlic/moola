@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
+import { BankLogo } from "@/components/bank-logo";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction } from "../brain-actions";
@@ -18,6 +19,7 @@ type Item = {
   payeeName: string | null;
   payeeIcon: string | null;
   accountName: string;
+  accountLogo: string | null;
   alertReason: AlertReason | null;
   suggestion: { categoryId: string; reason: "merchant" | "similar" | "keyword" } | null;
 };
@@ -197,7 +199,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
                 </button>
               )}
               <p className="truncate text-sm text-slate-400" title={current.rawLabel}>{current.rawLabel}</p>
-              <p className="mt-1 text-sm capitalize text-slate-500">{formatDay(current.bookingDate)} · {current.accountName}</p>
+              <p className="mt-1 flex items-center gap-1 text-sm text-slate-500"><span className="capitalize">{formatDay(current.bookingDate)}</span> · <BankLogo logo={current.accountLogo} icon="🏦" size="xs" /> {current.accountName}</p>
             </div>
           </div>
 
