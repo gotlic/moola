@@ -2,7 +2,7 @@
 
 import { Plus, Trash2, X } from "lucide-react";
 import { useState, useTransition } from "react";
-import { CATEGORY_KINDS, ICON_CHOICES, KIND_LABEL, PALETTE, type CategoryKind } from "@/lib/default-categories";
+import { ICON_CHOICES, PALETTE } from "@/lib/default-categories";
 import { removeCategory, saveCategory } from "./actions";
 
 type Category = {
@@ -10,12 +10,13 @@ type Category = {
   name: string;
   icon: string;
   color: string;
-  kind: CategoryKind;
+  debits?: number;
+  credits?: number;
 };
 
 type Draft = Omit<Category, "id"> & { id: string | null };
 
-const EMPTY: Draft = { id: null, name: "", icon: "⭐", color: PALETTE[0], kind: "expense" };
+const EMPTY: Draft = { id: null, name: "", icon: "⭐", color: PALETTE[0] };
 
 export function CategoryManager({ categories }: { categories: Category[] }) {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -32,7 +33,8 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
   function submit() {
     if (!draft) return;
     startTransition(async () => {
-      const { id, ...input } = draft;
+      const { id, name, icon, color } = draft;
+      const input = { name, icon, color };
       const res = await saveCategory(id, input);
       if (res.ok) setDraft(null);
       else setError(res.error);
@@ -49,22 +51,11 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
     });
   }
 
-  const sections = [
-    { kind: "expense" as const, title: "Dépenses 💸", hint: "" },
-    { kind: "both" as const, title: "Les deux ↕️", hint: "des dépenses et des remboursements, comptés ensemble (ex. Santé : soins − CPAM)" },
-    { kind: "income" as const, title: "Revenus 💰", hint: "" },
-  ];
-
   return (
     <>
-      {sections.map((s) => (
-        <section key={s.kind} className="space-y-3">
-          <h2 className="text-lg font-bold text-slate-700">
-            {s.title} {s.hint && <span className="text-sm font-normal text-slate-400">· {s.hint}</span>}
-          </h2>
+      <section className="space-y-3">
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
             {categories
-              .filter((c) => c.kind === s.kind)
               .map((c, i) => (
                 <button
                   key={c.id}
@@ -79,10 +70,13 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                     {c.icon}
                   </span>
                   <span className="text-center text-sm font-bold leading-tight">{c.name}</span>
+                  {(c.debits ?? 0) + (c.credits ?? 0) > 0 && (
+                    <span className="text-xs text-slate-400">{(c.debits ?? 0) + (c.credits ?? 0)} lignes</span>
+                  )}
                 </button>
               ))}
             <button
-              onClick={() => open({ ...EMPTY, kind: s.kind })}
+              onClick={() => open(EMPTY)}
               className="flex flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-violet-200 p-4 text-violet-500 transition hover:border-violet-400 hover:bg-violet-50"
             >
               <Plus className="h-8 w-8" />
@@ -90,7 +84,6 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
             </button>
           </div>
         </section>
-      ))}
 
       {draft && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center" onClick={() => setDraft(null)}>
@@ -115,18 +108,6 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
                 maxLength={40}
                 className="w-full rounded-xl border-2 border-violet-100 px-4 py-3 text-lg font-bold outline-none focus:border-violet-500"
               />
-            </div>
-
-            <div className="flex gap-2 rounded-2xl bg-slate-100 p-1">
-              {CATEGORY_KINDS.map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setDraft({ ...draft, kind: k })}
-                  className={`flex-1 rounded-xl py-2 font-bold transition ${draft.kind === k ? "bg-white shadow" : "text-slate-500"}`}
-                >
-                  {KIND_LABEL[k].short} {KIND_LABEL[k].icon}
-                </button>
-              ))}
             </div>
 
             <div className="grid max-h-40 grid-cols-8 gap-1 overflow-y-auto">

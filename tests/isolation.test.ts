@@ -21,12 +21,12 @@ test("les catégories sont hermétiques entre utilisateurs", async () => {
     { id: alice, name: "Alice", email: `${alice}@test.dev` },
     { id: bob, name: "Bob", email: `${bob}@test.dev` },
   ]);
-  await categories.createCategory(alice, { name: "Secret", icon: "🤫", color: "#000000", kind: "expense" });
+  await categories.createCategory(alice, { name: "Secret", icon: "🤫", color: "#000000" });
   const [secret] = await categories.listCategories(alice);
 
   assert.equal((await categories.listCategories(bob)).length, 0, "Bob ne voit rien");
   assert.equal(
-    await categories.updateCategory(bob, secret.id, { name: "Piraté", icon: "🏴‍☠️", color: "#ff0000", kind: "expense" }),
+    await categories.updateCategory(bob, secret.id, { name: "Piraté", icon: "🏴‍☠️", color: "#ff0000" }),
     false,
     "Bob ne peut pas modifier",
   );

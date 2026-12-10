@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { category, transaction, user } from "@/db/schema";
 import * as banking from "@/data/banking";
 import * as brain from "@/data/brain";
+import * as categories from "@/data/categories";
 import { cleanLabel } from "@/lib/brain/clean";
 import { findMerchant } from "@/lib/brain/merchants";
 import { findMatchingRule } from "@/lib/brain/rules";
@@ -88,13 +89,12 @@ test("tiers auto, suggestion, apprentissage et règles de bout en bout", async (
   assert.equal((await brain.listPayees(bob)).length, 0);
 });
 
-test("catégorie « les deux » : Santé reçoit soins et remboursements CPAM", async () => {
-  assert.equal(DEFAULT_CATEGORIES.find((c) => c.name === "Santé")?.kind, "both");
+test("une même catégorie reçoit débits et crédits : Santé = soins et remboursements CPAM", async () => {
   assert.equal(findMerchant("VIR CPAM DE PARIS REMB SOINS")?.category, "Santé");
   const mixed = `test-mixte-${randomUUID()}`;
   await db.insert(user).values({ id: mixed, name: "Mixte", email: `${mixed}@test.dev` });
   try {
-    await db.insert(category).values({ userId: mixed, name: "Santé", icon: "💊", color: "#ef4444", kind: "both" });
+    await db.insert(category).values({ userId: mixed, name: "Santé", icon: "💊", color: "#ef4444" });
     const acc = await banking.createManualAccount(mixed, "Courant", "Test", "🏦");
     await banking.insertLines(mixed, acc, [
       { bookingDate: "2026-12-01", amountCents: -2500, rawLabel: "CB PHARMACIE DU CENTRE" },
@@ -104,6 +104,9 @@ test("catégorie « les deux » : Santé reçoit soins et remboursements CPAM", 
     const queue = await brain.sortingQueue(mixed);
     assert.equal(queue.length, 2);
     for (const q of queue) assert.equal(q.suggestion?.categoryId, sante.id, `${q.rawLabel} → Santé`);
+    for (const q of queue) await brain.classify(mixed, q.id, sante.id, false);
+    const [cat] = (await categories.listCategories(mixed)).filter((c) => c.id === sante.id);
+    assert.deepEqual([cat.debits, cat.credits], [1, 1], "usage compté par sens de ligne");
   } finally {
     await db.delete(user).where(eq(user.id, mixed));
   }

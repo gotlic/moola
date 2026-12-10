@@ -49,12 +49,13 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
   const current = items[0];
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const suggested = current?.suggestion ? catById.get(current.suggestion.categoryId) : undefined;
-  // Dépense → dépenses d'abord ; rentrée d'argent → revenus d'abord ; « les deux » au milieu.
+  // Pas de type dépense/revenu : on met d'abord les catégories que tu utilises le plus
+  // pour ce sens de ligne (débit ou crédit), puis les autres par ordre alphabétique.
+  const isCredit = (current?.amountCents ?? 0) > 0;
   const ordered = useMemo(() => {
-    if (!current) return categories;
-    const rank = current.amountCents < 0 ? { expense: 0, both: 1, income: 2 } : { income: 0, both: 1, expense: 2 };
-    return [...categories].sort((a, b) => rank[a.kind] - rank[b.kind]);
-  }, [categories, current]);
+    const use = (c: Cat) => (isCredit ? c.credits : c.debits) ?? 0;
+    return [...categories].sort((a, b) => use(b) - use(a) || a.name.localeCompare(b.name, "fr"));
+  }, [categories, isCredit]);
   const remaining = Math.max(total, items.length);
   const progress = total ? Math.round((done / (done + remaining)) * 100) : 100;
 
@@ -266,7 +267,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
         {/* Colonne droite : toutes les catégories */}
         <div className="min-w-0 lg:border-l lg:border-slate-100 lg:pl-8">
           <p className="mb-3 text-sm font-bold text-slate-500">{suggested ? "Sinon, c'est…" : "C'est quoi ?"}</p>
-          <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts wide defaultKind={current.amountCents > 0 ? "income" : "expense"} />
+          <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts wide />
         </div>
       </div>
 

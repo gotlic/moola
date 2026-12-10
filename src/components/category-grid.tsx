@@ -3,9 +3,9 @@
 import { Plus } from "lucide-react";
 import { useState, useTransition } from "react";
 import { quickCreateCategoryAction } from "@/app/app/brain-actions";
-import { CATEGORY_KINDS, ICON_CHOICES, KIND_LABEL, PALETTE, type CategoryKind } from "@/lib/default-categories";
+import { ICON_CHOICES, PALETTE } from "@/lib/default-categories";
 
-export type Cat = { id: string; name: string; icon: string; color: string; kind: CategoryKind };
+export type Cat = { id: string; name: string; icon: string; color: string; debits?: number; credits?: number };
 
 export function CategoryGrid({
   categories,
@@ -15,7 +15,6 @@ export function CategoryGrid({
   showShortcuts,
   wide,
   allowCreate = true,
-  defaultKind = "expense",
 }: {
   categories: Cat[];
   onPick: (c: Cat) => void;
@@ -25,19 +24,17 @@ export function CategoryGrid({
   wide?: boolean;
   /** Affiche une tuile « + Nouvelle » pour créer une catégorie sans quitter l'écran. */
   allowCreate?: boolean;
-  defaultKind?: CategoryKind;
 }) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("⭐");
-  const [kind, setKind] = useState<CategoryKind>(defaultKind);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const color = PALETTE[categories.length % PALETTE.length];
 
   function create() {
     startTransition(async () => {
-      const res = await quickCreateCategoryAction({ name, icon, color, kind });
+      const res = await quickCreateCategoryAction({ name, icon, color });
       if (!res.ok) return setError(res.error);
       setCreating(false);
       setName("");
@@ -69,7 +66,7 @@ export function CategoryGrid({
 
       {allowCreate && !creating && (
         <button
-          onClick={() => { setCreating(true); setKind(defaultKind); }}
+          onClick={() => setCreating(true)}
           disabled={disabled}
           className="flex flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-violet-200 p-2 text-violet-500 transition hover:border-violet-400 hover:bg-violet-50"
         >
@@ -94,13 +91,6 @@ export function CategoryGrid({
               maxLength={40}
               className="w-full rounded-xl border-2 border-violet-100 bg-white px-3 py-2 font-bold outline-none focus:border-violet-500"
             />
-            <div className="flex shrink-0 rounded-xl bg-white p-1 text-sm font-bold">
-              {CATEGORY_KINDS.map((k) => (
-                <button key={k} type="button" title={KIND_LABEL[k].long} onClick={() => setKind(k)} className={`rounded-lg px-2 py-1 ${kind === k ? "bg-violet-600 text-white" : "text-slate-500"}`}>
-                  {KIND_LABEL[k].icon}
-                </button>
-              ))}
-            </div>
           </div>
           <div className="flex flex-wrap gap-1">
             {ICON_CHOICES.map((i) => (

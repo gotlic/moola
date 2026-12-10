@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { CATEGORY_KINDS } from "@/lib/default-categories";
 import * as data from "@/data/categories";
 import { requireUser } from "@/lib/session";
 
@@ -10,7 +9,6 @@ const schema = z.object({
   name: z.string().trim().min(1, "Donne un nom à ta catégorie").max(40),
   icon: z.string().trim().min(1).max(16),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  kind: z.enum(CATEGORY_KINDS),
 });
 
 export type ActionResult = { ok: true } | { ok: false; error: string };

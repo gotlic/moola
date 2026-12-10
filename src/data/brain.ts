@@ -144,7 +144,7 @@ export async function sortingQueue(userId: string, limit = 60, accountId?: strin
     .orderBy(desc(transaction.bookingDate))
     .limit(limit);
 
-  const cats = await db.select({ id: category.id, name: category.name, kind: category.kind }).from(category).where(eq(category.userId, userId));
+  const cats = await db.select({ id: category.id, name: category.name }).from(category).where(eq(category.userId, userId));
   const byName = new Map(cats.map((c) => [normalize(c.name), c.id]));
 
   // Historique : catégorie la plus fréquente pour le premier mot de chaque tiers déjà classé.
