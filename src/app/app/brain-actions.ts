@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import * as alerts from "@/data/alerts";
 import * as brain from "@/data/brain";
 import { requireUser } from "@/lib/session";
 
@@ -70,5 +71,18 @@ export async function updatePayeeAction(payeeId: string, input: unknown) {
 export async function deletePayeeAction(payeeId: string) {
   const user = await requireUser();
   await brain.deletePayee(user.id, id.parse(payeeId));
+  refresh();
+}
+
+export async function flagAction(txId: string, note: string) {
+  const user = await requireUser();
+  const clean = z.string().trim().max(200).parse(note);
+  await alerts.flagTx(user.id, id.parse(txId), clean || null);
+  refresh();
+}
+
+export async function resolveAlertAction(txId: string) {
+  const user = await requireUser();
+  await alerts.resolveAlert(user.id, id.parse(txId));
   refresh();
 }

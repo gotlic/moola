@@ -4,6 +4,7 @@ import { and, desc, eq, max, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { bankAccount, bankConnection, category, payee, transaction } from "@/db/schema";
 import type { BankProvider, ProviderAccount } from "@/lib/banking/types";
+import { detectAlerts } from "./alerts";
 import { enrichUser } from "./brain";
 
 // Toutes les fonctions exigent le userId du propriétaire : aucune donnée ne fuit entre utilisateurs.
@@ -37,7 +38,7 @@ export function dedupKeys(lines: IncomingLine[]): string[] {
 export async function insertLines(userId: string, accountId: string, lines: IncomingLine[], source: "bank" | "csv") {
   if (lines.length === 0) return 0;
   const keys = dedupKeys(lines);
-  let inserted = 0;
+  const insertedIds: string[] = [];
   for (let i = 0; i < lines.length; i += 500) {
     const chunk = lines.slice(i, i + 500).map((l, j) => ({
       userId,
@@ -51,10 +52,13 @@ export async function insertLines(userId: string, accountId: string, lines: Inco
       source,
     }));
     const res = await db.insert(transaction).values(chunk).onConflictDoNothing().returning({ id: transaction.id });
-    inserted += res.length;
+    insertedIds.push(...res.map((r) => r.id));
   }
-  if (inserted > 0) await enrichUser(userId);
-  return inserted;
+  if (insertedIds.length > 0) {
+    await enrichUser(userId);
+    await detectAlerts(userId, insertedIds);
+  }
+  return insertedIds.length;
 }
 
 export async function getOwnedAccount(userId: string, accountId: string) {
@@ -113,6 +117,8 @@ export async function listTransactions(userId: string, limit = 200) {
       payeeIcon: payee.icon,
       categoryId: transaction.categoryId,
       categorySource: transaction.categorySource,
+      alertReason: transaction.alertReason,
+      alertNote: transaction.alertNote,
       accountName: bankAccount.name,
       accountIcon: bankAccount.icon,
       categoryIcon: category.icon,

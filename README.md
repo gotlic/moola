@@ -21,7 +21,8 @@ pnpm dev
 
 1. Crée une application dans le Control Panel Enable Banking (Sandbox pour tester), avec l'URL de redirection `http://localhost:3000/api/banks/callback`.
 2. Range le fichier `.pem` téléchargé hors du repo (ex : `~/.moola/enablebanking.pem`).
-3. Renseigne `ENABLEBANKING_APP_ID` et `ENABLEBANKING_PRIVATE_KEY_PATH` dans `.env`.
+3. En Production, Enable Banking exige une URL de retour en https : utilise `https://localhost:3000/api/banks/callback`, lance `pnpm dev:https` et mets `BETTER_AUTH_URL=https://localhost:3000`.
+4. Renseigne `ENABLEBANKING_APP_ID` et `ENABLEBANKING_PRIVATE_KEY_PATH` dans `.env`.
 
 Le code bancaire passe par l'interface `BankProvider` (`src/lib/banking/types.ts`) : changer de fournisseur ne touche pas le reste de l'appli.
 

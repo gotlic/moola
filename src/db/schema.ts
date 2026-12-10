@@ -1,6 +1,7 @@
 import { relations } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   date,
   index,
   integer,
@@ -110,6 +111,9 @@ export const payee = pgTable(
 
 export const categorySource = pgEnum("category_source", ["manual", "rule", "payee"]);
 
+// Alerte sur une ligne : posée à la main (« inexpliquée ») ou détectée automatiquement.
+export const alertReason = pgEnum("alert_reason", ["manual", "duplicate", "unusual", "new_large"]);
+
 export const transactionSource = pgEnum("transaction_source", ["bank", "csv"]);
 
 export const transaction = pgTable(
@@ -129,6 +133,10 @@ export const transaction = pgTable(
     categoryId: uuid("category_id").references(() => category.id, { onDelete: "set null" }),
     categorySource: categorySource("category_source"),
     payeeId: uuid("payee_id").references(() => payee.id, { onDelete: "set null" }),
+    alertReason: alertReason("alert_reason"),
+    alertNote: text("alert_note"),
+    // Alerte levée par l'utilisateur : la détection automatique ne la reposera pas.
+    alertDismissed: boolean("alert_dismissed").notNull().default(false),
     source: transactionSource("source").notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },

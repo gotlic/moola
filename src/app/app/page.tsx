@@ -1,17 +1,19 @@
 import Link from "next/link";
 import { listAccounts, listTransactions } from "@/data/banking";
 import { listCategories } from "@/data/categories";
+import { countAlerts } from "@/data/alerts";
 import { countToSort } from "@/data/brain";
 import { formatCents } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
 export default async function Dashboard() {
   const user = await requireUser();
-  const [categories, accounts, recent, toSort] = await Promise.all([
+  const [categories, accounts, recent, toSort, alertCount] = await Promise.all([
     listCategories(user.id),
     listAccounts(user.id),
     listTransactions(user.id, 5),
     countToSort(user.id),
+    countAlerts(user.id),
   ]);
   const total = accounts.reduce((s, a) => s + (a.balanceCents ?? 0), 0);
 
@@ -26,6 +28,16 @@ export default async function Dashboard() {
             <p className="text-white/90">Moola a déjà des idées pour toi, ça prend 2 minutes 😉</p>
           </div>
           <span className="text-2xl font-black">→</span>
+        </Link>
+      )}
+      {alertCount > 0 && (
+        <Link href="/app/lignes?filtre=alertes" className="animate-pop flex items-center gap-4 rounded-3xl border-2 border-amber-200 bg-amber-50 p-5 transition hover:-translate-y-1">
+          <span className="text-4xl">⚠️</span>
+          <div className="flex-1">
+            <p className="text-lg font-black text-amber-900">{alertCount} ligne{alertCount > 1 ? "s" : ""} à vérifier</p>
+            <p className="text-amber-800">Doublons possibles, montants inhabituels ou lignes que tu as marquées.</p>
+          </div>
+          <span className="text-2xl font-black text-amber-700">→</span>
         </Link>
       )}
       <div className="grid gap-4 sm:grid-cols-2">

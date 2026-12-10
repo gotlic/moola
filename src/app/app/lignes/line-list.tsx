@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { formatCents, formatDay } from "@/lib/format";
-import { classifyAction, renameTxPayeeAction } from "../brain-actions";
+import { AlertBadge, alertLabel, type AlertReason } from "@/components/alert-badge";
+import { classifyAction, flagAction, renameTxPayeeAction, resolveAlertAction } from "../brain-actions";
 
 type Line = {
   id: string;
@@ -19,6 +20,8 @@ type Line = {
   categoryIcon: string | null;
   categoryName: string | null;
   categoryColor: string | null;
+  alertReason: AlertReason | null;
+  alertNote: string | null;
   accountName: string;
   accountIcon: string;
 };
@@ -30,6 +33,8 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
   const [name, setName] = useState("");
   const [editName, setEditName] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [flagging, setFlagging] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const days = new Map<string, Line[]>();
@@ -42,6 +47,28 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
       const res = await classifyAction(l.id, c.id);
       setOpen(null);
       setMsg(res.similar.length ? `${c.icon} Rangé, avec ${res.similar.length} ligne(s) similaire(s) ✨` : `${c.icon} Rangé ! Je retiens pour ${l.payeeName ?? "ce tiers"}.`);
+      setTimeout(() => setMsg(null), 2500);
+    });
+  }
+
+  function flag() {
+    if (!open) return;
+    const l = open;
+    startTransition(async () => {
+      await flagAction(l.id, note);
+      setOpen(null);
+      setMsg("⚠️ Ligne marquée comme inexpliquée");
+      setTimeout(() => setMsg(null), 2500);
+    });
+  }
+
+  function resolve() {
+    if (!open) return;
+    const l = open;
+    startTransition(async () => {
+      await resolveAlertAction(l.id);
+      setOpen(null);
+      setMsg("✅ C'est réglé !");
       setTimeout(() => setMsg(null), 2500);
     });
   }
@@ -69,7 +96,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
             {items.map((l) => (
               <li key={l.id}>
                 <button
-                  onClick={() => { setOpen(l); setEditName(false); }}
+                  onClick={() => { setOpen(l); setEditName(false); setFlagging(false); setNote(""); }}
                   className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-violet-50/50"
                 >
                   <span
@@ -80,7 +107,10 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                     {l.categoryIcon ?? "❔"}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold">{l.payeeIcon ? `${l.payeeIcon} ` : ""}{l.payeeName ?? l.rawLabel}</p>
+                    <p className="flex items-center gap-2 font-bold">
+                      <span className="truncate">{l.payeeIcon ? `${l.payeeIcon} ` : ""}{l.payeeName ?? l.rawLabel}</span>
+                      {l.alertReason && <AlertBadge reason={l.alertReason} note={l.alertNote} />}
+                    </p>
                     <p className="truncate text-xs text-slate-400">{l.accountIcon} {l.accountName} · {l.rawLabel}</p>
                   </div>
                   <span className={`shrink-0 font-black ${l.amountCents > 0 ? "text-green-600" : "text-slate-800"}`}>
@@ -114,6 +144,33 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
               </div>
               <button onClick={() => setOpen(null)} className="rounded-full p-1 hover:bg-slate-100" aria-label="Fermer"><X className="h-5 w-5" /></button>
             </div>
+            {open.alertReason ? (
+              <div className="space-y-2 rounded-2xl bg-amber-50 p-4">
+                <p className="font-bold text-amber-800">⚠️ {alertLabel(open.alertReason)}</p>
+                {open.alertNote && <p className="text-sm text-amber-900">« {open.alertNote} »</p>}
+                <button onClick={resolve} disabled={pending} className="w-full rounded-xl bg-green-600 py-2 font-bold text-white transition hover:bg-green-700 disabled:opacity-50">
+                  C&apos;est réglé ✅
+                </button>
+              </div>
+            ) : flagging ? (
+              <form onSubmit={(e) => { e.preventDefault(); flag(); }} className="space-y-2 rounded-2xl bg-amber-50 p-4">
+                <input
+                  autoFocus
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Une note ? (ex : je ne reconnais pas ce débit)"
+                  maxLength={200}
+                  className="w-full rounded-xl border-2 border-amber-200 bg-white px-3 py-2 outline-none focus:border-amber-500"
+                />
+                <button disabled={pending} className="w-full rounded-xl bg-amber-500 py-2 font-bold text-white transition hover:bg-amber-600 disabled:opacity-50">
+                  Marquer comme inexpliquée ⚠️
+                </button>
+              </form>
+            ) : (
+              <button onClick={() => setFlagging(true)} className="w-full rounded-xl bg-amber-50 py-2 text-sm font-bold text-amber-700 transition hover:bg-amber-100">
+                ⚠️ Je ne reconnais pas cette ligne
+              </button>
+            )}
             <CategoryGrid categories={categories} onPick={pick} highlight={open.categoryId} disabled={pending} />
             <Link
               href={`/app/regles?nouvelle=1&libelle=${encodeURIComponent((open.payeeName ?? "").split(" ")[0])}`}

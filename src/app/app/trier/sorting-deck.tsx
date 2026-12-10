@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { formatCents, formatDay } from "@/lib/format";
-import { classifyAction, renameTxPayeeAction } from "../brain-actions";
+import { AlertBadge, type AlertReason } from "@/components/alert-badge";
+import { classifyAction, flagAction, renameTxPayeeAction } from "../brain-actions";
 
 type Item = {
   id: string;
@@ -17,6 +18,7 @@ type Item = {
   payeeName: string | null;
   payeeIcon: string | null;
   accountName: string;
+  alertReason: AlertReason | null;
   suggestion: { categoryId: string; reason: "merchant" | "similar" | "keyword" } | null;
 };
 
@@ -38,6 +40,8 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
   const [editingPayee, setEditingPayee] = useState(false);
   const [payeeDraft, setPayeeDraft] = useState("");
   const [anim, setAnim] = useState<"in" | "out">("in");
+  const [flagging, setFlagging] = useState(false);
+  const [flagNote, setFlagNote] = useState("");
   const [pending, startTransition] = useTransition();
 
   const current = items[0];
@@ -88,6 +92,18 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
     setEditingPayee(false);
   }, [current]);
 
+  function flag() {
+    if (!current) return;
+    const item = current;
+    startTransition(async () => {
+      await flagAction(item.id, flagNote);
+      setItems((list) => list.filter((i) => i.id !== item.id));
+      setFlagging(false);
+      setFlagNote("");
+      flash("⚠️ Mise de côté dans « À vérifier »");
+    });
+  }
+
   function savePayee() {
     if (!current || !payeeDraft.trim()) return setEditingPayee(false);
     const item = current;
@@ -101,7 +117,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
   // Raccourcis clavier : Entrée = accepter la suggestion, 1-9 = catégorie, → ou S = passer.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (editingPayee || (e.target as HTMLElement).tagName === "INPUT") return;
+      if (editingPayee || flagging || (e.target as HTMLElement).tagName === "INPUT") return;
       if (e.key === "Enter" && suggested) pick(suggested);
       else if (e.key === "ArrowRight" || e.key.toLowerCase() === "s") skip();
       else if (/^[1-9]$/.test(e.key)) {
@@ -111,7 +127,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pick, skip, suggested, ordered, editingPayee]);
+  }, [pick, skip, suggested, ordered, editingPayee, flagging]);
 
   // File locale épuisée mais il en reste côté serveur : on recharge.
   useEffect(() => {
@@ -189,6 +205,10 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
             {current.amountCents > 0 ? "+" : ""}{formatCents(current.amountCents)}
           </p>
 
+          {current.alertReason && current.alertReason !== "manual" && (
+            <div className="-mt-2"><AlertBadge reason={current.alertReason} /></div>
+          )}
+
           {suggested ? (
             <div className="space-y-3 rounded-2xl bg-gradient-to-r from-violet-50 to-fuchsia-50 p-5">
               <p className="flex items-start gap-2 text-lg font-bold">
@@ -214,8 +234,27 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
             <p className="rounded-2xl bg-amber-50 p-5 font-bold text-amber-700">🤔 Pas d&apos;idée pour celle-ci, choisis une catégorie à droite.</p>
           )}
 
-          <div className="mt-auto flex items-center justify-between text-sm">
+          {flagging && (
+            <form onSubmit={(e) => { e.preventDefault(); flag(); }} className="animate-pop space-y-2 rounded-2xl bg-amber-50 p-4">
+              <p className="font-bold text-amber-800">⚠️ Ligne inexpliquée</p>
+              <input
+                autoFocus
+                value={flagNote}
+                onChange={(e) => setFlagNote(e.target.value)}
+                placeholder="Une note ? (ex : je ne reconnais pas ce débit)"
+                maxLength={200}
+                className="w-full rounded-xl border-2 border-amber-200 bg-white px-3 py-2 outline-none focus:border-amber-500"
+              />
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setFlagging(false)} className="rounded-xl px-3 py-2 font-bold text-slate-500 hover:bg-white">Annuler</button>
+                <button disabled={pending} className="flex-1 rounded-xl bg-amber-500 py-2 font-bold text-white transition hover:bg-amber-600 disabled:opacity-50">Mettre de côté</button>
+              </div>
+            </form>
+          )}
+
+          <div className="mt-auto flex items-center justify-between gap-3 text-sm">
             <Link href={ruleHref} className="font-bold text-violet-600 hover:underline">⚙️ Créer une règle</Link>
+            <button onClick={() => setFlagging(true)} className="font-bold text-amber-600 hover:text-amber-700">⚠️ Inexpliquée</button>
             <button onClick={skip} className="flex items-center gap-1 font-bold text-slate-400 hover:text-slate-600">
               Plus tard <SkipForward className="h-4 w-4" /> <kbd className="text-xs">→</kbd>
             </button>

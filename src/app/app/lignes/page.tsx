@@ -1,14 +1,24 @@
 import Link from "next/link";
 import { countToSort, enrichUser } from "@/data/brain";
 import { listTransactions } from "@/data/banking";
+import { countAlerts } from "@/data/alerts";
 import { listCategories } from "@/data/categories";
 import { requireUser } from "@/lib/session";
 import { LineList } from "./line-list";
 
-export default async function LignesPage() {
+export default async function LignesPage({ searchParams }: PageProps<"/app/lignes">) {
   const user = await requireUser();
+  const onlyAlerts = (await searchParams).filtre === "alertes";
   await enrichUser(user.id, true); // lignes importées avant l'arrivée des tiers
-  const [lines, categories, toSort] = await Promise.all([listTransactions(user.id, 300), listCategories(user.id), countToSort(user.id)]);
+  const [all, categories, toSort, alertCount] = await Promise.all([
+    listTransactions(user.id, 500),
+    listCategories(user.id),
+    countToSort(user.id),
+    countAlerts(user.id),
+  ]);
+  const lines = onlyAlerts ? all.filter((l) => l.alertReason) : all.slice(0, 300);
+  const tab = (active: boolean) =>
+    `rounded-full px-4 py-2 font-bold transition ${active ? "bg-violet-600 text-white shadow" : "bg-white text-slate-600 hover:bg-violet-50"}`;
 
   return (
     <div className="space-y-6">
@@ -20,7 +30,18 @@ export default async function LignesPage() {
           </Link>
         )}
       </div>
-      {lines.length === 0 ? (
+      <div className="flex gap-2">
+        <Link href="/app/lignes" className={tab(!onlyAlerts)}>Toutes</Link>
+        <Link href="/app/lignes?filtre=alertes" className={tab(onlyAlerts)}>
+          ⚠️ À vérifier{alertCount > 0 ? ` (${alertCount})` : ""}
+        </Link>
+      </div>
+      {onlyAlerts && lines.length === 0 ? (
+        <div className="rounded-3xl border-2 border-dashed border-green-200 p-10 text-center">
+          <p className="text-6xl">😌</p>
+          <p className="mt-3 text-lg font-bold">Rien de louche, tout est clair</p>
+        </div>
+      ) : lines.length === 0 ? (
         <div className="rounded-3xl border-2 border-dashed border-violet-200 p-10 text-center">
           <p className="text-6xl">📭</p>
           <p className="mt-3 text-lg font-bold">Rien à afficher pour l&apos;instant</p>

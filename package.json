@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test": "node --env-file=.env --conditions=react-server --import tsx --test tests/*.test.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "dev:https": "next dev --experimental-https"
   },
   "dependencies": {
     "better-auth": "^1.7.30",
