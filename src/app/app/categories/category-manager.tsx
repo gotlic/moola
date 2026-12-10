@@ -59,7 +59,7 @@ export function CategoryManager({ categories }: { categories: Category[] }) {
       {sections.map((s) => (
         <section key={s.kind} className="space-y-3">
           <h2 className="text-lg font-bold text-slate-700">{s.title}</h2>
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6">
+          <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
             {categories
               .filter((c) => c.kind === s.kind)
               .map((c, i) => (

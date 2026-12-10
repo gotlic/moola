@@ -8,15 +8,17 @@ export function CategoryGrid({
   highlight,
   disabled,
   showShortcuts,
+  wide,
 }: {
   categories: Cat[];
   onPick: (c: Cat) => void;
   highlight?: string | null;
   disabled?: boolean;
   showShortcuts?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+    <div className={`grid grid-cols-3 gap-2 sm:grid-cols-4 ${wide ? "xl:grid-cols-5" : ""}`}>
       {categories.map((c, i) => (
         <button
           key={c.id}

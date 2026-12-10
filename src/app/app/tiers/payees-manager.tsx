@@ -44,7 +44,7 @@ export function PayeesManager({ payees, categories }: { payees: Payee[]; categor
           <p className="text-slate-500">Ils apparaîtront dès que tes premières lignes seront importées.</p>
         </div>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {list.map((p) => {
             const c = p.defaultCategoryId ? cat.get(p.defaultCategoryId) : undefined;
             return (

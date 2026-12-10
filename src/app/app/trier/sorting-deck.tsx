@@ -139,7 +139,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
   const ruleHref = `/app/regles?nouvelle=1&libelle=${encodeURIComponent((current.payeeName ?? "").split(" ")[0] ?? "")}`;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-black">À trier 📥</h1>
         <div className="flex items-center gap-3 text-sm font-bold">
@@ -153,67 +153,79 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
 
       <div
         key={current.id}
-        className={`rounded-3xl bg-white p-6 shadow-xl shadow-violet-100 transition-all duration-200 ${anim === "out" ? "translate-x-8 opacity-0" : "animate-pop"}`}
+        className={`grid gap-6 rounded-3xl bg-white p-6 shadow-xl shadow-violet-100 transition-all duration-200 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:p-8 ${anim === "out" ? "translate-x-8 opacity-0" : "animate-pop"}`}
       >
-        <div className="flex items-start gap-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-4xl">{icon}</span>
-          <div className="min-w-0 flex-1">
-            {editingPayee ? (
-              <form onSubmit={(e) => { e.preventDefault(); savePayee(); }} className="flex gap-2">
-                <input
-                  autoFocus
-                  value={payeeDraft}
-                  onChange={(e) => setPayeeDraft(e.target.value)}
-                  onBlur={savePayee}
-                  className="w-full rounded-xl border-2 border-violet-200 px-3 py-1 text-xl font-black outline-none focus:border-violet-500"
-                />
-              </form>
-            ) : (
-              <button
-                onClick={() => { setPayeeDraft(current.payeeName ?? ""); setEditingPayee(true); }}
-                className="group flex items-center gap-2 text-left text-2xl font-black"
-                title="Corriger le tiers"
-              >
-                <span className="truncate">{current.payeeName ?? current.rawLabel}</span>
-                <Pencil className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-violet-500" />
-              </button>
-            )}
-            <p className="truncate text-sm text-slate-400">{current.rawLabel}</p>
-            <p className="mt-1 text-sm capitalize text-slate-500">{formatDay(current.bookingDate)} · {current.accountName}</p>
+        {/* Colonne gauche : la ligne et la suggestion */}
+        <div className="flex min-w-0 flex-col gap-5">
+          <div className="flex items-start gap-4">
+            <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl bg-violet-50 text-5xl">{icon}</span>
+            <div className="min-w-0 flex-1">
+              {editingPayee ? (
+                <form onSubmit={(e) => { e.preventDefault(); savePayee(); }}>
+                  <input
+                    autoFocus
+                    value={payeeDraft}
+                    onChange={(e) => setPayeeDraft(e.target.value)}
+                    onBlur={savePayee}
+                    className="w-full rounded-xl border-2 border-violet-200 px-3 py-1 text-2xl font-black outline-none focus:border-violet-500"
+                  />
+                </form>
+              ) : (
+                <button
+                  onClick={() => { setPayeeDraft(current.payeeName ?? ""); setEditingPayee(true); }}
+                  className="group flex max-w-full items-center gap-2 text-left text-2xl font-black"
+                  title="Corriger le tiers"
+                >
+                  <span className="truncate">{current.payeeName ?? current.rawLabel}</span>
+                  <Pencil className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-violet-500" />
+                </button>
+              )}
+              <p className="truncate text-sm text-slate-400" title={current.rawLabel}>{current.rawLabel}</p>
+              <p className="mt-1 text-sm capitalize text-slate-500">{formatDay(current.bookingDate)} · {current.accountName}</p>
+            </div>
           </div>
-          <p className={`shrink-0 text-2xl font-black ${current.amountCents > 0 ? "text-green-600" : ""}`}>
+
+          <p className={`text-5xl font-black tracking-tight ${current.amountCents > 0 ? "text-green-600" : ""}`}>
             {current.amountCents > 0 ? "+" : ""}{formatCents(current.amountCents)}
           </p>
-        </div>
 
-        {suggested && (
-          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-gradient-to-r from-violet-50 to-fuchsia-50 p-4">
-            <Wand2 className="h-5 w-5 text-violet-500" />
-            <p className="flex-1 font-bold">
-              {current.suggestion?.reason === "merchant"
-                ? <>Ce ne serait pas un achat chez {current.payeeName} ? {suggested.icon} {suggested.name}</>
-                : current.suggestion?.reason === "similar"
-                  ? <>Comme d&apos;habitude, {suggested.icon} {suggested.name} ?</>
-                  : <>On dirait du {suggested.icon} {suggested.name}, non ?</>}
-            </p>
-            <button
-              onClick={() => pick(suggested)}
-              disabled={pending}
-              className="flex items-center gap-1 rounded-xl bg-violet-600 px-4 py-2 font-bold text-white transition hover:scale-105 active:scale-95 disabled:opacity-50"
-            >
-              <Check className="h-4 w-4" /> Oui !
+          {suggested ? (
+            <div className="space-y-3 rounded-2xl bg-gradient-to-r from-violet-50 to-fuchsia-50 p-5">
+              <p className="flex items-start gap-2 text-lg font-bold">
+                <Wand2 className="mt-1 h-5 w-5 shrink-0 text-violet-500" />
+                <span>
+                  {current.suggestion?.reason === "merchant"
+                    ? <>Ce ne serait pas un achat chez {current.payeeName} ?</>
+                    : current.suggestion?.reason === "similar"
+                      ? <>Comme d&apos;habitude ?</>
+                      : <>On dirait que c&apos;est…</>}
+                </span>
+              </p>
+              <button
+                onClick={() => pick(suggested)}
+                disabled={pending}
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-violet-600 px-4 py-3 text-lg font-bold text-white transition hover:scale-[1.02] active:scale-95 disabled:opacity-50"
+              >
+                <Check className="h-5 w-5" /> Oui, {suggested.icon} {suggested.name}
+                <kbd className="ml-2 rounded-md bg-white/20 px-1.5 text-xs">Entrée</kbd>
+              </button>
+            </div>
+          ) : (
+            <p className="rounded-2xl bg-amber-50 p-5 font-bold text-amber-700">🤔 Pas d&apos;idée pour celle-ci, choisis une catégorie à droite.</p>
+          )}
+
+          <div className="mt-auto flex items-center justify-between text-sm">
+            <Link href={ruleHref} className="font-bold text-violet-600 hover:underline">⚙️ Créer une règle</Link>
+            <button onClick={skip} className="flex items-center gap-1 font-bold text-slate-400 hover:text-slate-600">
+              Plus tard <SkipForward className="h-4 w-4" /> <kbd className="text-xs">→</kbd>
             </button>
           </div>
-        )}
+        </div>
 
-        <p className="mb-2 mt-5 text-sm font-bold text-slate-500">{suggested ? "Sinon, c'est…" : "C'est quoi ?"}</p>
-        <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts />
-
-        <div className="mt-4 flex items-center justify-between text-sm">
-          <Link href={ruleHref} className="font-bold text-violet-600 hover:underline">⚙️ Créer une règle</Link>
-          <button onClick={skip} className="flex items-center gap-1 font-bold text-slate-400 hover:text-slate-600">
-            Plus tard <SkipForward className="h-4 w-4" />
-          </button>
+        {/* Colonne droite : toutes les catégories */}
+        <div className="min-w-0 lg:border-l lg:border-slate-100 lg:pl-8">
+          <p className="mb-3 text-sm font-bold text-slate-500">{suggested ? "Sinon, c'est…" : "C'est quoi ?"}</p>
+          <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts wide />
         </div>
       </div>
 

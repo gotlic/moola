@@ -19,13 +19,13 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
   return (
     <div className="flex flex-1 flex-col">
       <header className="sticky top-0 z-40 border-b border-violet-100 bg-white/80 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3">
           <Logo />
           <nav className="flex items-center gap-0.5 overflow-x-auto">
             {NAV.map((n) => (
               <Link key={n.href} href={n.href} title={n.label} className="relative shrink-0 rounded-full px-2.5 py-2 font-bold text-slate-600 transition hover:bg-violet-100 hover:text-violet-700">
-                <span className="lg:mr-1">{n.icon}</span>
-                <span className="hidden lg:inline">{n.label}</span>
+                <span className="md:mr-1">{n.icon}</span>
+                <span className="hidden md:inline">{n.label}</span>
                 {n.badge && toSort > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-fuchsia-500 px-1 text-[10px] font-black text-white">
                     {toSort > 99 ? "99+" : toSort}
@@ -37,7 +37,7 @@ export default async function AppLayout({ children }: LayoutProps<"/app">) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 p-4 sm:p-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">{children}</main>
     </div>
   );
 }
