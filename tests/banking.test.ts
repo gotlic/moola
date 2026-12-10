@@ -89,3 +89,12 @@ test("synchro de bout en bout avec un faux fournisseur, sans doublons ni fuite",
   assert.equal(c.authState, null, "le jeton d'autorisation est consommé");
   assert.equal((await db.select().from(transaction).where(eq(transaction.userId, alice))).length, 2);
 });
+
+test("suppression d'un compte : lignes, connexion et tiers orphelins partent, rien chez les autres", async () => {
+  const acc = await banking.createManualAccount(alice, "À supprimer", "Test", "🏦");
+  await banking.insertLines(alice, acc, [{ bookingDate: "2026-12-01", amountCents: -100, rawLabel: "CB TIERS UNIQUE XYZ" }], "csv");
+  assert.equal(await banking.deleteAccount(bob, acc), false, "Bob ne peut pas supprimer");
+  assert.equal(await banking.deleteAccount(alice, acc), true);
+  assert.equal(await banking.getOwnedAccount(alice, acc), null);
+  assert.equal((await banking.listTransactions(alice)).filter((t) => t.rawLabel.includes("XYZ")).length, 0);
+});

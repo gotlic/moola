@@ -5,6 +5,7 @@ import { formatCents, maskIban } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { BankPicker } from "./bank-picker";
 import { CsvImport } from "./csv-import";
+import { DeleteAccountButton } from "./delete-account-button";
 import { SyncButton } from "./sync-button";
 
 const BANNERS: Record<string, { text: string; tone: string }> = {
@@ -70,7 +71,7 @@ export default async function ComptesPage({ searchParams }: PageProps<"/app/comp
                     <p className={`text-lg font-black ${a.balanceCents < 0 ? "text-red-600" : "text-slate-800"}`}>{formatCents(a.balanceCents)}</p>
                   )}
                 </div>
-                <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold">
                   <span className="rounded-full bg-slate-100 px-2 py-1">{a.lineCount} lignes</span>
                   {a.connectionId ? (
                     <span className={`rounded-full px-2 py-1 ${expired ? "bg-amber-100 text-amber-700" : "bg-green-100 text-green-700"}`}>
@@ -80,6 +81,7 @@ export default async function ComptesPage({ searchParams }: PageProps<"/app/comp
                     <span className="rounded-full bg-slate-100 px-2 py-1">📄 Import CSV</span>
                   )}
                   {a.lastError && <span className="rounded-full bg-red-100 px-2 py-1 text-red-700" title={a.lastError}>⚠️ Erreur de synchro</span>}
+                  <span className="ml-auto"><DeleteAccountButton id={a.id} lines={a.lineCount} /></span>
                 </div>
               </div>
             );

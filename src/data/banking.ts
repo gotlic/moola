@@ -222,3 +222,22 @@ export async function syncUser(userId: string, provider: BankProvider) {
   }
   return added;
 }
+
+/** Supprime un compte et toutes ses lignes ; nettoie la connexion et les tiers devenus orphelins. */
+export async function deleteAccount(userId: string, accountId: string) {
+  const [acc] = await db
+    .delete(bankAccount)
+    .where(and(eq(bankAccount.id, accountId), eq(bankAccount.userId, userId)))
+    .returning({ connectionId: bankAccount.connectionId });
+  if (!acc) return false;
+  if (acc.connectionId) {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(bankAccount).where(eq(bankAccount.connectionId, acc.connectionId));
+    if (n === 0) await db.delete(bankConnection).where(and(eq(bankConnection.id, acc.connectionId), eq(bankConnection.userId, userId)));
+  }
+  await db.execute(sql`
+    delete from payee p
+    where p.user_id = ${userId}
+      and not exists (select 1 from "transaction" t where t.payee_id = p.id)
+      and not exists (select 1 from rule r where r.payee_id = p.id)`);
+  return true;
+}

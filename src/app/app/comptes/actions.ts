@@ -68,3 +68,10 @@ export async function syncNow() {
   revalidatePath("/app", "layout");
   return { added };
 }
+
+export async function deleteAccountAction(accountId: string) {
+  const user = await requireUser();
+  const ok = await data.deleteAccount(user.id, z.uuid().parse(accountId));
+  revalidatePath("/app", "layout");
+  return ok;
+}
