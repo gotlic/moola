@@ -152,6 +152,8 @@ export const transaction = pgTable(
     // Alerte levée par l'utilisateur : la détection automatique ne la reposera pas.
     alertDismissed: boolean("alert_dismissed").notNull().default(false),
     // Rappel posé par l'utilisateur (ex. « commission à faire annuler »), avec une échéance facultative.
+    // Précision libre de l'utilisateur : ce qu'était la dépense (« chargeur iPhone », « cadeau Léa »).
+    memo: text("memo"),
     // « Plus tard » dans le tri : la ligne repasse en fin de file, même après être revenu.
     sortSkippedAt: timestamp("sort_skipped_at"),
     reminderNote: text("reminder_note"),

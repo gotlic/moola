@@ -201,3 +201,22 @@ test("« Plus tard » est mémorisé : la ligne passe en fin de file au retour",
     await db.delete(user).where(eq(user.id, u));
   }
 });
+
+test("précision libre sur une ligne : enregistrée, cherchable, cloisonnée", async () => {
+  const u = `test-memo-${randomUUID()}`;
+  const v = `test-memo-v-${randomUUID()}`;
+  await db.insert(user).values([{ id: u, name: "M", email: `${u}@test.dev` }, { id: v, name: "V", email: `${v}@test.dev` }]);
+  try {
+    const acc = await banking.createManualAccount(u, "Courant", "Test", "🏦");
+    await banking.insertLines(u, acc, [{ bookingDate: "2026-12-05", amountCents: -2999, rawLabel: "AMAZON PAYMENTS" }], "csv");
+    const [l] = await banking.listTransactions(u);
+    assert.equal(await brain.setMemo(v, l.id, "pirate"), false);
+    assert.equal(await brain.setMemo(u, l.id, "Chargeur iPhone"), true);
+    const [found] = await banking.listTransactions(u, { search: "chargeur" });
+    assert.equal(found?.memo, "Chargeur iPhone");
+    await brain.setMemo(u, l.id, null);
+    assert.equal((await banking.listTransactions(u, { search: "chargeur" })).length, 0);
+  } finally {
+    await db.delete(user).where(inArray(user.id, [u, v]));
+  }
+});

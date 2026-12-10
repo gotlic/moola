@@ -9,6 +9,7 @@ import { BankLogo } from "@/components/bank-logo";
 import { RenamedBadge } from "@/components/renamed-badge";
 import { IdentifyPanel } from "@/components/identify-panel";
 import { ReminderPanel } from "@/components/reminder";
+import { MemoField } from "@/components/memo-field";
 import { looksLikeBankFee } from "@/lib/reminder-presets";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, type AlertReason } from "@/components/alert-badge";
@@ -26,6 +27,7 @@ type Item = {
   accountName: string;
   accountLogo: string | null;
   alertReason: AlertReason | null;
+  memo: string | null;
   reminderNote: string | null;
   reminderDue: string | null;
   reminderDoneAt: Date | null;
@@ -239,6 +241,12 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
                   <Pencil className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-violet-500" />
                 </button>
               )}
+              <MemoField
+                txId={current.id}
+                memo={current.memo}
+                size="lg"
+                onSaved={(memo) => { const it = current; setItems((list) => list.map((i) => (i.id === it.id ? { ...i, memo } : i))); }}
+              />
               <p className="truncate text-sm text-slate-400" title={current.rawLabel}>{current.rawLabel}</p>
               <p className="mt-1 flex items-center gap-1 text-sm text-slate-500"><span className="capitalize">{formatDay(current.bookingDate)}</span> · <BankLogo logo={current.accountLogo} icon="🏦" size="xs" /> {current.accountName}</p>
             </div>

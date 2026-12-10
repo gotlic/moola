@@ -8,6 +8,7 @@ import { BankLogo } from "@/components/bank-logo";
 import { RenamedBadge } from "@/components/renamed-badge";
 import { IdentifyPanel } from "@/components/identify-panel";
 import { ReminderBadge, ReminderPanel } from "@/components/reminder";
+import { MemoField } from "@/components/memo-field";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, alertLabel, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction, resolveAlertAction } from "../brain-actions";
@@ -27,6 +28,7 @@ type Line = {
   categoryColor: string | null;
   alertReason: AlertReason | null;
   alertNote: string | null;
+  memo: string | null;
   reminderNote: string | null;
   reminderDue: string | null;
   reminderDoneAt: Date | null;
@@ -137,6 +139,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                       {l.alertReason && <AlertBadge reason={l.alertReason} note={l.alertNote} />}
                       <ReminderBadge r={l} />
                     </p>
+                    {l.memo && <p className="truncate text-sm font-semibold text-violet-700">📝 {l.memo}</p>}
                     <p className="flex items-center gap-1 truncate text-xs text-slate-400"><BankLogo logo={l.accountLogo} icon={l.accountIcon} size="xs" /> {l.accountName} · {l.rawLabel}</p>
                   </div>
                   <span className={`shrink-0 font-black ${l.amountCents > 0 ? "text-green-600" : "text-slate-800"}`}>
@@ -165,6 +168,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                     <Pencil className="h-4 w-4 text-slate-300 group-hover:text-violet-500" />
                   </button>
                 )}
+                <MemoField txId={open.id} memo={open.memo} onSaved={(memo) => setOpen({ ...open, memo })} />
                 <p className="text-sm text-slate-400">{open.rawLabel}</p>
                 <p className="text-sm capitalize text-slate-500">{formatDay(open.bookingDate)} · {formatCents(open.amountCents)}</p>
                 {open.categorySource && <p className="mt-1 text-xs text-violet-600">{open.categoryIcon} {open.categoryName}, {SOURCE[open.categorySource]}</p>}

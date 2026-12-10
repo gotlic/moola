@@ -130,6 +130,7 @@ export async function listTransactions(
       categorySource: transaction.categorySource,
       alertReason: transaction.alertReason,
       alertNote: transaction.alertNote,
+      memo: transaction.memo,
       reminderNote: transaction.reminderNote,
       reminderDue: transaction.reminderDue,
       reminderDoneAt: transaction.reminderDoneAt,
@@ -152,7 +153,7 @@ export async function listTransactions(
         onlyAlerts ? isNotNull(transaction.alertReason) : undefined,
         onlyReminders ? and(isNotNull(transaction.reminderNote), isNull(transaction.reminderDoneAt)) : undefined,
         pattern
-          ? or(ilike(transaction.rawLabel, pattern), ilike(transaction.counterparty, pattern), ilike(payee.name, pattern))
+          ? or(ilike(transaction.rawLabel, pattern), ilike(transaction.counterparty, pattern), ilike(payee.name, pattern), ilike(transaction.memo, pattern))
           : undefined,
       ),
     )

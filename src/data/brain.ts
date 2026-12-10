@@ -141,6 +141,7 @@ export async function sortingQueue(userId: string, limit = 60, accountId?: strin
       accountName: bankAccount.name,
       accountLogo: bankAccount.logo,
       alertReason: transaction.alertReason,
+      memo: transaction.memo,
       reminderNote: transaction.reminderNote,
       reminderDue: transaction.reminderDue,
       reminderDoneAt: transaction.reminderDoneAt,
@@ -279,6 +280,15 @@ export async function setTxPayee(userId: string, txId: string, name: string) {
   if (tx.payeeId) await mergePayeeInto(userId, tx.payeeId, target);
   else await db.update(transaction).set({ payeeId: target.id }).where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
   return target;
+}
+
+export async function setMemo(userId: string, txId: string, memo: string | null) {
+  const res = await db
+    .update(transaction)
+    .set({ memo })
+    .where(and(eq(transaction.id, txId), eq(transaction.userId, userId)))
+    .returning({ id: transaction.id });
+  return res.length > 0;
 }
 
 export async function skipTx(userId: string, txId: string) {

@@ -149,3 +149,12 @@ export async function skipAction(txId: string) {
   const user = await requireUser();
   await brain.skipTx(user.id, id.parse(txId));
 }
+
+/** Précision libre sur une ligne (vide = on l'efface). */
+export async function setMemoAction(txId: string, memo: string) {
+  const user = await requireUser();
+  const clean = z.string().trim().max(120).parse(memo);
+  await brain.setMemo(user.id, id.parse(txId), clean || null);
+  refresh();
+  return clean || null;
+}
