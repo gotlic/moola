@@ -30,7 +30,7 @@ Le code bancaire passe par l'interface `BankProvider` (`src/lib/banking/types.ts
 
 - Chaque table métier porte un `user_id`, et toutes les fonctions de `src/data/` exigent l'id de l'utilisateur connecté.
 - `src/lib/session.ts` (`requireUser`) est la seule porte d'entrée pour connaître l'utilisateur courant.
-- `pnpm test` tourne sur une base séparée (`<base>_test`, créée automatiquement) et vérifie qu'un utilisateur ne peut ni voir, ni modifier, ni supprimer les données d'un autre.
+- `pnpm test` tourne sur une base séparée (`<base>_test`, créée automatiquement si le rôle Postgres a le droit CREATEDB ; sinon crée-la une fois à la main : `createdb -O moola moola_test`) et vérifie qu'un utilisateur ne peut ni voir, ni modifier, ni supprimer les données d'un autre.
 
 ## Feuille de route
 
