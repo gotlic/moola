@@ -26,6 +26,8 @@ export async function GET(req: NextRequest) {
   try {
     const s = await provider.completeAuth(code);
     await data.activateConnection(session.user.id, conn.id, s.sessionId, s.validUntil, conn.bankName, s.accounts);
+    // Logo officiel tout de suite, sans attendre un passage sur la page Comptes.
+    await provider.listBanks(conn.bankCountry).then((banks) => data.fillBankLogos(session.user.id, banks)).catch(() => {});
     const added = await data.syncUser(session.user.id, provider);
     return back(`bank=ok&added=${added}`);
   } catch (e) {

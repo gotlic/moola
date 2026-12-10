@@ -11,6 +11,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "dev:https": "next dev --experimental-https",
+    "banks:logos": "node --env-file=.env --conditions=react-server --import tsx scripts/fill-bank-logos.ts",
     "pretest": "node --env-file=.env tests/prepare-db.mjs"
   },
   "dependencies": {
