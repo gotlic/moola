@@ -49,11 +49,11 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
   const current = items[0];
   const catById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const suggested = current?.suggestion ? catById.get(current.suggestion.categoryId) : undefined;
-  // Dépense → catégories de dépenses d'abord ; rentrée d'argent → revenus d'abord.
+  // Dépense → dépenses d'abord ; rentrée d'argent → revenus d'abord ; « les deux » au milieu.
   const ordered = useMemo(() => {
     if (!current) return categories;
-    const first = current.amountCents < 0 ? "expense" : "income";
-    return [...categories].sort((a, b) => Number(b.kind === first) - Number(a.kind === first));
+    const rank = current.amountCents < 0 ? { expense: 0, both: 1, income: 2 } : { income: 0, both: 1, expense: 2 };
+    return [...categories].sort((a, b) => rank[a.kind] - rank[b.kind]);
   }, [categories, current]);
   const remaining = Math.max(total, items.length);
   const progress = total ? Math.round((done / (done + remaining)) * 100) : 100;

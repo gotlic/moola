@@ -87,3 +87,24 @@ test("tiers auto, suggestion, apprentissage et règles de bout en bout", async (
   assert.equal(await brain.saveRule(bob, null, { conditions: [{ field: "label", op: "contains", value: "x" }], categoryId: cats.get("Loisirs")!, priority: 0, applyToAll: false }), null);
   assert.equal((await brain.listPayees(bob)).length, 0);
 });
+
+test("catégorie « les deux » : Santé reçoit soins et remboursements CPAM", async () => {
+  assert.equal(DEFAULT_CATEGORIES.find((c) => c.name === "Santé")?.kind, "both");
+  assert.equal(findMerchant("VIR CPAM DE PARIS REMB SOINS")?.category, "Santé");
+  const mixed = `test-mixte-${randomUUID()}`;
+  await db.insert(user).values({ id: mixed, name: "Mixte", email: `${mixed}@test.dev` });
+  try {
+    await db.insert(category).values({ userId: mixed, name: "Santé", icon: "💊", color: "#ef4444", kind: "both" });
+    const acc = await banking.createManualAccount(mixed, "Courant", "Test", "🏦");
+    await banking.insertLines(mixed, acc, [
+      { bookingDate: "2026-12-01", amountCents: -2500, rawLabel: "CB PHARMACIE DU CENTRE" },
+      { bookingDate: "2026-12-03", amountCents: 1750, rawLabel: "VIR CPAM DE PARIS" },
+    ], "csv");
+    const [sante] = await db.select().from(category).where(and(eq(category.userId, mixed), eq(category.name, "Santé")));
+    const queue = await brain.sortingQueue(mixed);
+    assert.equal(queue.length, 2);
+    for (const q of queue) assert.equal(q.suggestion?.categoryId, sante.id, `${q.rawLabel} → Santé`);
+  } finally {
+    await db.delete(user).where(eq(user.id, mixed));
+  }
+});

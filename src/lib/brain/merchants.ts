@@ -56,7 +56,7 @@ export const MERCHANTS: Merchant[] = [
   { name: "TotalEnergies Électricité", patterns: ["TOTALENERGIES ELEC", "TOTAL DIRECT ENERGIE"], category: "Factures", icon: "💡" },
   { name: "Pharmacie", patterns: ["PHARMACIE", "PHARMA "], category: "Santé", icon: "💊" },
   { name: "Doctolib", patterns: ["DOCTOLIB"], category: "Santé", icon: "🩺" },
-  { name: "CPAM", patterns: ["CPAM", "ASSURANCE MALADIE"], category: "Remboursements", icon: "🏥" },
+  { name: "CPAM", patterns: ["CPAM", "ASSURANCE MALADIE", "AMELI"], category: "Santé", icon: "🏥" },
   { name: "Airbnb", patterns: ["AIRBNB"], category: "Voyages", icon: "🏖️" },
   { name: "Booking", patterns: ["BOOKING.COM", "BOOKING COM"], category: "Voyages", icon: "🏨" },
   { name: "Air France", patterns: ["AIR FRANCE", "AIRFRANCE"], category: "Voyages", icon: "✈️" },

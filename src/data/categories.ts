@@ -1,4 +1,5 @@
 import "server-only";
+import type { CategoryKind } from "@/lib/default-categories";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { category } from "@/db/schema";
@@ -24,7 +25,7 @@ export type CategoryInput = {
   name: string;
   icon: string;
   color: string;
-  kind: "expense" | "income";
+  kind: CategoryKind;
 };
 
 export async function createCategory(userId: string, input: CategoryInput) {

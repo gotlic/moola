@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { CATEGORY_KINDS } from "@/lib/default-categories";
 import * as alerts from "@/data/alerts";
 import * as brain from "@/data/brain";
 import * as categories from "@/data/categories";
@@ -95,7 +96,7 @@ export async function quickCreateCategoryAction(input: unknown) {
       name: z.string().trim().min(1).max(40),
       icon: z.string().trim().min(1).max(16),
       color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-      kind: z.enum(["expense", "income"]),
+      kind: z.enum(CATEGORY_KINDS),
     })
     .safeParse(input);
   if (!data.success) return { ok: false as const, error: "Donne un nom à ta catégorie" };

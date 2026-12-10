@@ -17,7 +17,7 @@ import { user } from "./auth-schema";
 
 export * from "./auth-schema";
 
-export const categoryKind = pgEnum("category_kind", ["expense", "income"]);
+export const categoryKind = pgEnum("category_kind", ["expense", "income", "both"]);
 
 // Chaque catégorie appartient à un utilisateur : toutes les requêtes filtrent sur userId.
 export const category = pgTable(
