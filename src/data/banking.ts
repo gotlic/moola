@@ -6,7 +6,7 @@ import { bankAccount, bankConnection, category, payee, transaction } from "@/db/
 import type { Bank, BankProvider, ProviderAccount } from "@/lib/banking/types";
 import { normalize } from "@/lib/brain/clean";
 import { detectAlerts } from "./alerts";
-import { enrichUser } from "./brain";
+import { enrichUser, isRenamedPayee } from "./brain";
 
 // Toutes les fonctions exigent le userId du propriétaire : aucune donnée ne fuit entre utilisateurs.
 
@@ -151,7 +151,8 @@ export async function listTransactions(
       ),
     )
     .orderBy(desc(transaction.bookingDate), desc(transaction.createdAt))
-    .limit(limit);
+    .limit(limit)
+    .then((rows) => rows.map((r) => ({ ...r, payeeRenamed: isRenamedPayee(r.payeeName, r.rawLabel, r.counterparty) })));
 }
 
 // ---------- Connexions bancaires ----------

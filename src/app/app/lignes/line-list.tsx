@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { BankLogo } from "@/components/bank-logo";
+import { RenamedBadge } from "@/components/renamed-badge";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, alertLabel, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction, resolveAlertAction } from "../brain-actions";
@@ -15,6 +16,7 @@ type Line = {
   amountCents: number;
   rawLabel: string;
   payeeName: string | null;
+  payeeRenamed: boolean;
   payeeIcon: string | null;
   categoryId: string | null;
   categorySource: "manual" | "rule" | "payee" | null;
@@ -80,8 +82,10 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
     const l = open;
     startTransition(async () => {
       const p = await renameTxPayeeAction(l.id, name);
-      setOpen({ ...l, payeeName: p.name });
+      setOpen({ ...l, payeeName: p.name, payeeRenamed: true });
       setEditName(false);
+      setMsg(p.lines > 1 ? `✏️ ${p.lines} lignes passent sous « ${p.name} », les prochaines aussi` : `✏️ Renommé en « ${p.name} »`);
+      setTimeout(() => setMsg(null), 2500);
     });
   }
 
@@ -111,6 +115,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 font-bold">
                       <span className="truncate">{l.payeeIcon ? `${l.payeeIcon} ` : ""}{l.payeeName ?? l.rawLabel}</span>
+                      {l.payeeRenamed && <RenamedBadge rawLabel={l.rawLabel} />}
                       {l.alertReason && <AlertBadge reason={l.alertReason} note={l.alertNote} />}
                     </p>
                     <p className="flex items-center gap-1 truncate text-xs text-slate-400"><BankLogo logo={l.accountLogo} icon={l.accountIcon} size="xs" /> {l.accountName} · {l.rawLabel}</p>
@@ -137,6 +142,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
                 ) : (
                   <button onClick={() => { setName(open.payeeName ?? ""); setEditName(true); }} className="group flex items-center gap-2 text-xl font-black">
                     {open.payeeName ?? open.rawLabel}
+                    {open.payeeRenamed && <RenamedBadge rawLabel={open.rawLabel} />}
                     <Pencil className="h-4 w-4 text-slate-300 group-hover:text-violet-500" />
                   </button>
                 )}

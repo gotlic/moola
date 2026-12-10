@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { BankLogo } from "@/components/bank-logo";
+import { RenamedBadge } from "@/components/renamed-badge";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction } from "../brain-actions";
@@ -17,6 +18,7 @@ type Item = {
   rawLabel: string;
   payeeId: string | null;
   payeeName: string | null;
+  payeeRenamed: boolean;
   payeeIcon: string | null;
   accountName: string;
   accountLogo: string | null;
@@ -112,8 +114,11 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
     const item = current;
     startTransition(async () => {
       const p = await renameTxPayeeAction(item.id, payeeDraft);
-      setItems((list) => list.map((i) => (i.id === item.id ? { ...i, payeeId: p.id, payeeName: p.name, payeeIcon: null } : i)));
+      // Toutes les cartes de l'ancien tiers passent sous le nouveau nom.
+      const renamed = { payeeId: p.id, payeeName: p.name, payeeIcon: null, payeeRenamed: true };
+      setItems((list) => list.map((i) => (i.id === item.id || (item.payeeId && i.payeeId === item.payeeId) ? { ...i, ...renamed } : i)));
       setEditingPayee(false);
+      if (p.lines > 1) flash(`✏️ ${p.lines} lignes passent sous « ${p.name} »`);
     });
   }
 
@@ -196,6 +201,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
                   title="Corriger le tiers"
                 >
                   <span className="truncate">{current.payeeName ?? current.rawLabel}</span>
+                  {current.payeeRenamed && <RenamedBadge rawLabel={current.rawLabel} />}
                   <Pencil className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-violet-500" />
                 </button>
               )}

@@ -111,3 +111,56 @@ test("une même catégorie reçoit débits et crédits : Santé = soins et rembo
     await db.delete(user).where(eq(user.id, mixed));
   }
 });
+
+test("renommer un tiers : toutes ses lignes suivent, les prochaines aussi, avec le signe « renommé »", async () => {
+  const u = `test-renomme-${randomUUID()}`;
+  const other = `test-autre-${randomUUID()}`;
+  await db.insert(user).values([
+    { id: u, name: "R", email: `${u}@test.dev` },
+    { id: other, name: "O", email: `${other}@test.dev` },
+  ]);
+  try {
+    const acc = await banking.createManualAccount(u, "Courant", "Test", "🏦");
+    await banking.insertLines(u, acc, [
+      { bookingDate: "2026-12-01", amountCents: -4210, rawLabel: "PAIEMENT PSC LILLE JMFE" },
+      { bookingDate: "2026-12-02", amountCents: -1890, rawLabel: "PAIEMENT PSC LILLE JMFE" },
+      { bookingDate: "2026-12-03", amountCents: -990, rawLabel: "CB BOULANGERIE DU COIN" },
+    ], "csv");
+    const oAcc = await banking.createManualAccount(other, "Courant", "Test", "🏦");
+    await banking.insertLines(other, oAcc, [{ bookingDate: "2026-12-01", amountCents: -100, rawLabel: "PAIEMENT PSC LILLE JMFE" }], "csv");
+
+    const before = await banking.listTransactions(u);
+    const psc = before.find((l) => l.rawLabel.startsWith("PAIEMENT"))!;
+    assert.equal(psc.payeeRenamed, false, "nom d'origine : pas de signe");
+    const p = await brain.setTxPayee(u, psc.id, "Carrefour Moselle");
+    assert.equal(p?.name, "Carrefour Moselle");
+
+    const after = await banking.listTransactions(u);
+    const renamed = after.filter((l) => l.rawLabel.startsWith("PAIEMENT"));
+    assert.equal(renamed.length, 2);
+    for (const l of renamed) {
+      assert.equal(l.payeeName, "Carrefour Moselle");
+      assert.equal(l.payeeRenamed, true);
+    }
+    assert.equal(after.find((l) => l.rawLabel.includes("BOULANGERIE"))?.payeeRenamed, false);
+
+    // Prochain import : l'ancien nom arrive directement sous le nouveau.
+    await banking.insertLines(u, acc, [{ bookingDate: "2026-12-09", amountCents: -2500, rawLabel: "PAIEMENT PSC LILLE JMFE" }], "csv");
+    const next = (await banking.listTransactions(u)).find((l) => l.bookingDate === "2026-12-09")!;
+    assert.equal(next.payeeName, "Carrefour Moselle");
+
+    // Renommer vers un tiers existant fusionne, et l'alias suit.
+    const boul = after.find((l) => l.rawLabel.includes("BOULANGERIE"))!;
+    await brain.setTxPayee(u, next.id, "Boulangerie du Coin");
+    const merged = await banking.listTransactions(u);
+    assert.equal(merged.filter((l) => l.payeeName === "Boulangerie du Coin").length, 4);
+    assert.equal(merged.find((l) => l.id === boul.id)?.payeeRenamed, false);
+
+    // Chez l'autre utilisateur, rien ne bouge.
+    const [o] = await banking.listTransactions(other);
+    assert.notEqual(o.payeeName, "Carrefour Moselle");
+    assert.notEqual(o.payeeName, "Boulangerie du Coin");
+  } finally {
+    await db.delete(user).where(inArray(user.id, [u, other]));
+  }
+});

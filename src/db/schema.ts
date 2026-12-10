@@ -109,6 +109,20 @@ export const payee = pgTable(
   (t) => [uniqueIndex("payee_user_norm_idx").on(t.userId, t.normName)],
 );
 
+// Anciens noms d'un tiers renommé : les prochaines lignes « PAIEMENT PSC LILLE JMFE »
+// arrivent directement sous « Carrefour Moselle ».
+export const payeeAlias = pgTable(
+  "payee_alias",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    payeeId: uuid("payee_id").notNull().references(() => payee.id, { onDelete: "cascade" }),
+    normName: text("norm_name").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("payee_alias_user_norm_idx").on(t.userId, t.normName)],
+);
+
 export const categorySource = pgEnum("category_source", ["manual", "rule", "payee"]);
 
 // Alerte sur une ligne : posée à la main (« inexpliquée ») ou détectée automatiquement.

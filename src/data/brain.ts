@@ -1,7 +1,7 @@
 import "server-only";
 import { and, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bankAccount, category, payee, rule, transaction } from "@/db/schema";
+import { bankAccount, category, payee, payeeAlias, rule, transaction } from "@/db/schema";
 import { cleanLabel, normalize } from "@/lib/brain/clean";
 import { findMerchant } from "@/lib/brain/merchants";
 import { findMatchingRule, type RuleCondition } from "@/lib/brain/rules";
@@ -16,8 +16,20 @@ export function guessPayee(rawLabel: string, counterparty?: string | null) {
   return { name, icon: null, merchantCategory: null };
 }
 
+/** Le nom affiché n'est pas celui qu'on lirait sur la ligne : tiers renommé par l'utilisateur (ou par une règle). */
+export function isRenamedPayee(payeeName: string | null, rawLabel: string, counterparty?: string | null) {
+  return payeeName !== null && normalize(guessPayee(rawLabel, counterparty).name) !== normalize(payeeName);
+}
+
 export async function getOrCreatePayee(userId: string, name: string, icon: string | null = null) {
   const normName = normalize(name);
+  // Nom déjà renommé par l'utilisateur : on suit son choix.
+  const [alias] = await db
+    .select({ p: payee })
+    .from(payeeAlias)
+    .innerJoin(payee, eq(payee.id, payeeAlias.payeeId))
+    .where(and(eq(payeeAlias.userId, userId), eq(payeeAlias.normName, normName)));
+  if (alias) return alias.p;
   const [p] = await db
     .insert(payee)
     .values({ userId, name, normName, icon })
@@ -178,7 +190,7 @@ export async function sortingQueue(userId: string, limit = 60, accountId?: strin
         if (id) { suggestion = { categoryId: id, reason: "keyword" }; break; }
       }
     }
-    return { ...r, suggestion };
+    return { ...r, suggestion, payeeRenamed: isRenamedPayee(r.payeeName, r.rawLabel, r.counterparty) };
   });
 }
 
@@ -208,14 +220,69 @@ export async function classify(userId: string, txId: string, categoryId: string,
   return { similar };
 }
 
-/** « Ce n'est pas le bon tiers » : renomme ou rattache la ligne à un autre tiers. */
+/**
+ * Remplace le tiers de toutes les lignes de `fromId` par `target`, garde l'ancien nom en alias
+ * (les prochains imports suivent), reporte catégorie apprise, règles et alias, puis supprime l'ancien tiers.
+ */
+async function mergePayeeInto(userId: string, fromId: string, target: typeof payee.$inferSelect) {
+  if (fromId === target.id) return;
+  const [from] = await db.select().from(payee).where(and(eq(payee.id, fromId), eq(payee.userId, userId)));
+  if (!from) return;
+  await db.transaction(async (tx) => {
+    await tx.update(transaction).set({ payeeId: target.id }).where(and(eq(transaction.userId, userId), eq(transaction.payeeId, from.id)));
+    await tx.update(rule).set({ payeeId: target.id }).where(and(eq(rule.userId, userId), eq(rule.payeeId, from.id)));
+    await tx.update(payeeAlias).set({ payeeId: target.id }).where(and(eq(payeeAlias.userId, userId), eq(payeeAlias.payeeId, from.id)));
+    if (!target.defaultCategoryId && from.defaultCategoryId) {
+      await tx.update(payee).set({ defaultCategoryId: from.defaultCategoryId }).where(eq(payee.id, target.id));
+    }
+    if (from.normName !== target.normName) {
+      await tx
+        .insert(payeeAlias)
+        .values({ userId, payeeId: target.id, normName: from.normName })
+        .onConflictDoUpdate({ target: [payeeAlias.userId, payeeAlias.normName], set: { payeeId: target.id } });
+    }
+    await tx.delete(payee).where(and(eq(payee.id, from.id), eq(payee.userId, userId)));
+  });
+}
+
+/**
+ * « Ce n'est pas le bon tiers » : renomme le tiers de la ligne. Toutes les lignes de ce tiers
+ * passent sous le nouveau nom, et les prochaines lignes avec l'ancien nom aussi.
+ */
 export async function setTxPayee(userId: string, txId: string, name: string) {
-  const p = await getOrCreatePayee(userId, name.trim());
-  await db.update(transaction).set({ payeeId: p.id }).where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
-  return p;
+  const [tx] = await db
+    .select({ payeeId: transaction.payeeId })
+    .from(transaction)
+    .where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
+  if (!tx) return null;
+  const normName = normalize(name);
+  const [existing] = await db.select().from(payee).where(and(eq(payee.userId, userId), eq(payee.normName, normName)));
+  if (tx.payeeId && !existing) {
+    // Nouveau nom libre : on renomme simplement le tiers, en gardant l'ancien nom en alias.
+    const [from] = await db.select().from(payee).where(eq(payee.id, tx.payeeId));
+    await db.transaction(async (t) => {
+      await t
+        .insert(payeeAlias)
+        .values({ userId, payeeId: from.id, normName: from.normName })
+        .onConflictDoUpdate({ target: [payeeAlias.userId, payeeAlias.normName], set: { payeeId: from.id } });
+      await t.delete(payeeAlias).where(and(eq(payeeAlias.userId, userId), eq(payeeAlias.normName, normName)));
+      await t.update(payee).set({ name, normName, icon: null }).where(and(eq(payee.id, from.id), eq(payee.userId, userId)));
+    });
+    const [p] = await db.select().from(payee).where(eq(payee.id, from.id));
+    return p;
+  }
+  const target = existing ?? (await getOrCreatePayee(userId, name));
+  if (tx.payeeId) await mergePayeeInto(userId, tx.payeeId, target);
+  else await db.update(transaction).set({ payeeId: target.id }).where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
+  return target;
 }
 
 // ---------- Tiers ----------
+
+export async function countPayeeLines(userId: string, payeeId: string) {
+  const [{ n }] = await db.select({ n: count() }).from(transaction).where(and(eq(transaction.userId, userId), eq(transaction.payeeId, payeeId)));
+  return n;
+}
 
 export async function listPayees(userId: string) {
   return db
@@ -238,11 +305,20 @@ export async function updatePayee(userId: string, id: string, input: { name: str
   const normName = normalize(input.name);
   const [clash] = await db.select({ id: payee.id }).from(payee).where(and(eq(payee.userId, userId), eq(payee.normName, normName), ne(payee.id, id)));
   if (clash) {
-    // Même nom qu'un tiers existant : on fusionne.
-    await db.update(transaction).set({ payeeId: clash.id }).where(and(eq(transaction.userId, userId), eq(transaction.payeeId, id)));
-    await db.delete(payee).where(and(eq(payee.id, id), eq(payee.userId, userId)));
+    // Même nom qu'un tiers existant : on fusionne (l'ancien nom reste reconnu).
+    const [target] = await db.select().from(payee).where(eq(payee.id, clash.id));
+    await mergePayeeInto(userId, id, target);
     id = clash.id;
+  } else {
+    const [old] = await db.select({ normName: payee.normName }).from(payee).where(and(eq(payee.id, id), eq(payee.userId, userId)));
+    if (old && old.normName !== normName) {
+      await db
+        .insert(payeeAlias)
+        .values({ userId, payeeId: id, normName: old.normName })
+        .onConflictDoUpdate({ target: [payeeAlias.userId, payeeAlias.normName], set: { payeeId: id } });
+    }
   }
+  await db.delete(payeeAlias).where(and(eq(payeeAlias.userId, userId), eq(payeeAlias.normName, normName)));
   await db.update(payee).set({ name: input.name, normName, icon: input.icon, defaultCategoryId: input.defaultCategoryId }).where(and(eq(payee.id, id), eq(payee.userId, userId)));
   if (input.defaultCategoryId) {
     await db

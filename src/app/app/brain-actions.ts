@@ -21,8 +21,10 @@ export async function renameTxPayeeAction(txId: string, name: string) {
   const user = await requireUser();
   const clean = z.string().trim().min(1).max(60).parse(name);
   const p = await brain.setTxPayee(user.id, id.parse(txId), clean);
+  if (!p) throw new Error("Ligne introuvable");
+  const lines = await brain.countPayeeLines(user.id, p.id);
   refresh();
-  return { id: p.id, name: p.name };
+  return { id: p.id, name: p.name, lines };
 }
 
 const condition = z.object({
