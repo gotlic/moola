@@ -8,6 +8,7 @@ import { normalize } from "@/lib/brain/clean";
 import { detectAlerts } from "./alerts";
 import { autoResolveReminders } from "./reminders";
 import { enrichUser, isRenamedPayee } from "./brain";
+import { deleteOrphanPayees, getHistoryStart } from "./history";
 
 // Toutes les fonctions exigent le userId du propriétaire : aucune donnée ne fuit entre utilisateurs.
 
@@ -38,6 +39,9 @@ export function dedupKeys(lines: IncomingLine[]): string[] {
 }
 
 export async function insertLines(userId: string, accountId: string, lines: IncomingLine[], source: "bank" | "csv") {
+  // Les lignes antérieures à la date de départ choisie par l'utilisateur sont ignorées.
+  const start = await getHistoryStart(userId);
+  if (start) lines = lines.filter((l) => l.bookingDate >= start);
   if (lines.length === 0) return 0;
   const keys = dedupKeys(lines);
   const insertedIds: string[] = [];
@@ -261,8 +265,11 @@ export async function syncUser(userId: string, provider: BankProvider) {
         const [{ last }] = await db.select({ last: max(transaction.bookingDate) }).from(transaction).where(eq(transaction.accountId, a.id));
         // Première synchro : on tente 2 ans d'historique, sinon 90 jours (limite fréquente des banques).
         // Ensuite : on repart 10 jours avant la dernière ligne connue pour rattraper les retards de comptabilisation.
+        const start = await getHistoryStart(userId);
         let lines;
-        if (last) {
+        if (!last && start) {
+          lines = await provider.getTransactions(a.externalId, start);
+        } else if (last) {
           lines = await provider.getTransactions(a.externalId, new Date(new Date(last).getTime() - 10 * 86400_000).toISOString().slice(0, 10));
         } else {
           try {
@@ -294,10 +301,6 @@ export async function deleteAccount(userId: string, accountId: string) {
     const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(bankAccount).where(eq(bankAccount.connectionId, acc.connectionId));
     if (n === 0) await db.delete(bankConnection).where(and(eq(bankConnection.id, acc.connectionId), eq(bankConnection.userId, userId)));
   }
-  await db.execute(sql`
-    delete from payee p
-    where p.user_id = ${userId}
-      and not exists (select 1 from "transaction" t where t.payee_id = p.id)
-      and not exists (select 1 from rule r where r.payee_id = p.id)`);
+  await deleteOrphanPayees(userId);
   return true;
 }

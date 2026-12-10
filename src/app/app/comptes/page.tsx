@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/session";
 import { BankPicker } from "./bank-picker";
 import { CsvImport } from "./csv-import";
 import { DeleteAccountButton } from "./delete-account-button";
+import { HistoryStart } from "./history-start";
+import { getHistoryStart } from "@/data/history";
 import { SyncButton } from "./sync-button";
 
 const BANNERS: Record<string, { text: string; tone: string }> = {
@@ -19,6 +21,7 @@ export default async function ComptesPage({ searchParams }: PageProps<"/app/comp
   const user = await requireUser();
   const { bank: bankStatus, added } = await searchParams;
   let accounts = await listAccounts(user.id);
+  const historyStart = await getHistoryStart(user.id);
   const provider = getProvider();
   let banks: Bank[] = [];
   let banksError = false;
@@ -91,6 +94,8 @@ export default async function ComptesPage({ searchParams }: PageProps<"/app/comp
           })}
         </div>
       )}
+
+      {accounts.length > 0 && <HistoryStart current={historyStart} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-3xl bg-white p-6 shadow">

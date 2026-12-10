@@ -137,3 +137,35 @@ test("logos officiels : retrouvés par nom ou alias, https seulement, chez soi s
   assert.equal((await banking.listAccounts(alice)).find((x) => x.id === a)?.logo, banks[0].logo);
   assert.equal((await banking.listAccounts(bob)).find((x) => x.id === b)?.logo, null, "rien chez Bob");
 });
+
+test("date de départ : efface l'ancien historique et filtre les imports, pour tous les comptes", async () => {
+  const history = await import("@/data/history");
+  const a1 = await banking.createManualAccount(alice, "Départ 1", "Banque A", "🏦");
+  const a2 = await banking.createManualAccount(alice, "Départ 2", "Banque B", "🏦");
+  await banking.insertLines(alice, a1, [
+    { bookingDate: "2026-09-15", amountCents: -1000, rawLabel: "CB VIEUX ACHAT" },
+    { bookingDate: "2026-10-02", amountCents: -2000, rawLabel: "CB NOUVEL ACHAT" },
+  ], "csv");
+  await banking.insertLines(alice, a2, [{ bookingDate: "2026-08-01", amountCents: -500, rawLabel: "CB TRES VIEUX" }], "csv");
+  // Bob n'est jamais touché.
+  const b1 = await banking.createManualAccount(bob, "Bob", "Banque", "🏦");
+  await banking.insertLines(bob, b1, [{ bookingDate: "2026-09-01", amountCents: -100, rawLabel: "CB BOB" }], "csv");
+
+  assert.equal(await history.countLinesBefore(alice, "2026-10-01"), 2);
+  assert.equal(await history.setHistoryStart(alice, "2026-10-01"), 2);
+  assert.equal(await history.getHistoryStart(alice), "2026-10-01");
+  const left = await db.select({ d: transaction.bookingDate }).from(transaction).where(inArray(transaction.accountId, [a1, a2]));
+  assert.deepEqual(left.map((l) => l.d), ["2026-10-02"]);
+  assert.equal(await history.countLinesBefore(bob, "2026-10-01"), 1);
+
+  // Un import ultérieur (sur n'importe quel compte) ignore les lignes trop anciennes.
+  const added = await banking.insertLines(alice, a2, [
+    { bookingDate: "2026-09-30", amountCents: -700, rawLabel: "CB AVANT" },
+    { bookingDate: "2026-10-01", amountCents: -800, rawLabel: "CB PILE" },
+  ], "csv");
+  assert.equal(added, 1);
+
+  // Sans date de départ, tout repasse.
+  await history.setHistoryStart(alice, null);
+  assert.equal(await banking.insertLines(alice, a2, [{ bookingDate: "2026-09-30", amountCents: -700, rawLabel: "CB AVANT" }], "csv"), 1);
+});

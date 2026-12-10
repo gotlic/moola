@@ -7,6 +7,7 @@ import { z } from "zod";
 import * as data from "@/data/banking";
 import { getProvider } from "@/lib/banking";
 import { decodeBytes, parseBankCsv } from "@/lib/import/csv";
+import { countLinesBefore, setHistoryStart } from "@/data/history";
 import { requireUser } from "@/lib/session";
 
 export type ImportResult = { ok: true; added: number; duplicates: number; skipped: number } | { ok: false; error: string };
@@ -74,4 +75,18 @@ export async function deleteAccountAction(accountId: string) {
   const ok = await data.deleteAccount(user.id, z.uuid().parse(accountId));
   revalidatePath("/app", "layout");
   return ok;
+}
+
+const isoDate = z.iso.date();
+
+export async function previewHistoryStartAction(start: string) {
+  const user = await requireUser();
+  return countLinesBefore(user.id, isoDate.parse(start));
+}
+
+export async function setHistoryStartAction(start: string | null) {
+  const user = await requireUser();
+  const deleted = await setHistoryStart(user.id, start === null ? null : isoDate.parse(start));
+  revalidatePath("/app", "layout");
+  return { deleted };
 }

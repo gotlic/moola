@@ -185,3 +185,11 @@ export const rule = pgTable(
   },
   (t) => [index("rule_user_idx").on(t.userId)],
 );
+
+// Préférences de l'utilisateur, valables pour tous ses comptes.
+export const userPref = pgTable("user_pref", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  // Moola ignore (et efface) toutes les lignes antérieures à cette date.
+  historyStart: date("history_start"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
