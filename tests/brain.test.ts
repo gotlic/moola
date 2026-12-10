@@ -7,7 +7,7 @@ import { category, transaction, user } from "@/db/schema";
 import * as banking from "@/data/banking";
 import * as brain from "@/data/brain";
 import * as categories from "@/data/categories";
-import { cleanLabel } from "@/lib/brain/clean";
+import { cleanLabel, searchableLabel } from "@/lib/brain/clean";
 import { findMerchant } from "@/lib/brain/merchants";
 import { findMatchingRule } from "@/lib/brain/rules";
 import { DEFAULT_CATEGORIES } from "@/lib/default-categories";
@@ -162,5 +162,21 @@ test("renommer un tiers : toutes ses lignes suivent, les prochaines aussi, avec 
     assert.notEqual(o.payeeName, "Boulangerie du Coin");
   } finally {
     await db.delete(user).where(inArray(user.id, [u, other]));
+  }
+});
+
+test("« C'est quoi ? » : seul un libellé sans date ni numéro de carte part sur Internet", async () => {
+  assert.equal(searchableLabel("CARTE 04/12/26 L ATELIER D AMAY2 CB*3464"), "L ATELIER D AMAY2");
+  assert.equal(searchableLabel("PAIEMENT PAR CARTE X4521 SNCF INTERNET 07/12"), "SNCF INTERNET");
+  const { searchUrl } = await import("@/lib/search-url");
+  assert.ok(!searchUrl("CARTE 04/12/26 L ATELIER D AMAY2 CB*3464").includes("3464"));
+  const saved = { ...process.env };
+  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE", "MOOLA_IDENTIFY"]) delete process.env[k];
+  try {
+    const { identifyMerchant } = await import("@/lib/identify");
+    const r = await identifyMerchant("CB TRUC", -1000, ["Courses"]);
+    assert.deepEqual(r, { ok: false, reason: "not_configured" }, "sans clé : pas d'appel, repli sur Google");
+  } finally {
+    Object.assign(process.env, saved);
   }
 });

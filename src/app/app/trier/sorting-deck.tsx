@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { BankLogo } from "@/components/bank-logo";
 import { RenamedBadge } from "@/components/renamed-badge";
+import { IdentifyPanel } from "@/components/identify-panel";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction } from "../brain-actions";
@@ -89,6 +90,30 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
     },
     [current, pending],
   );
+
+  // Réponse de « C'est quoi ? » acceptée : on renomme le tiers (toutes ses lignes) puis on range.
+  function applyIdentified(name: string | null, cat: Cat | null) {
+    if (!current) return;
+    const item = current;
+    startTransition(async () => {
+      let payeeName = item.payeeName;
+      if (name && name !== item.payeeName) {
+        const p = await renameTxPayeeAction(item.id, name);
+        payeeName = p.name;
+        const renamed = { payeeId: p.id, payeeName: p.name, payeeIcon: null, payeeRenamed: true };
+        setItems((list) => list.map((i) => (i.id === item.id || (item.payeeId && i.payeeId === item.payeeId) ? { ...i, ...renamed } : i)));
+      }
+      if (!cat) return flash(`✏️ C'est noté : ${payeeName}`);
+      setAnim("out");
+      const res = await classifyAction(item.id, cat.id);
+      const gone = new Set([item.id, ...res.similar]);
+      setItems((list) => list.filter((i) => !gone.has(i.id)));
+      setDone((d) => d + gone.size);
+      setStreak((s) => s + 1);
+      setAnim("in");
+      flash(`🔎 ${payeeName} → ${cat.icon} ${cat.name}${res.similar.length ? `, +${res.similar.length} autre(s)` : ""} ✨`);
+    });
+  }
 
   const skip = useCallback(() => {
     if (!current) return;
@@ -242,6 +267,8 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
           ) : (
             <p className="rounded-2xl bg-amber-50 p-5 font-bold text-amber-700">🤔 Pas d&apos;idée pour celle-ci, choisis une catégorie à droite.</p>
           )}
+
+          <IdentifyPanel key={current.id} txId={current.id} rawLabel={current.rawLabel} categories={categories} onApply={applyIdentified} disabled={pending} />
 
           {flagging && (
             <form onSubmit={(e) => { e.preventDefault(); flag(); }} className="animate-pop space-y-2 rounded-2xl bg-amber-50 p-4">

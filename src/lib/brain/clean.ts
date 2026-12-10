@@ -37,7 +37,7 @@ export function normalize(s: string) {
     .trim();
 }
 
-export function stripLabel(raw: string): string {
+export function stripLabel(raw: string, maxWords = 4): string {
   let s = normalize(raw);
   for (const p of PREFIXES) s = s.replace(p, "");
   for (const n of NOISE) s = s.replace(n, " ");
@@ -46,8 +46,15 @@ export function stripLabel(raw: string): string {
   return s
     .split(" ")
     .filter((w, i) => w && (i === 0 || !/^[\d.-]+$/.test(w)))
-    .slice(0, 4)
+    .slice(0, maxWords)
     .join(" ");
+}
+
+/** Libellé sans dates, numéros de carte ni références : ce qu'on peut chercher sur Internet. */
+export function searchableLabel(raw: string) {
+  // En plus du nettoyage habituel : aucun bout de numéro de carte (X4521, *3464) ne sort.
+  const s = stripLabel(raw, 8).replace(/\bX\d{3,}\b/g, " ").replace(/\s+/g, " ").trim();
+  return s || normalize(raw).replace(/[X*]?\d{4,}/g, "").trim();
 }
 
 export function titleCase(s: string) {

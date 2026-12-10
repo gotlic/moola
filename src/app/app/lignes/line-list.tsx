@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { CategoryGrid, type Cat } from "@/components/category-grid";
 import { BankLogo } from "@/components/bank-logo";
 import { RenamedBadge } from "@/components/renamed-badge";
+import { IdentifyPanel } from "@/components/identify-panel";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, alertLabel, type AlertReason } from "@/components/alert-badge";
 import { classifyAction, flagAction, renameTxPayeeAction, resolveAlertAction } from "../brain-actions";
@@ -51,6 +52,19 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
       const res = await classifyAction(l.id, c.id);
       setOpen(null);
       setMsg(res.similar.length ? `${c.icon} Rangé, avec ${res.similar.length} ligne(s) similaire(s) ✨` : `${c.icon} Rangé ! Je retiens pour ${l.payeeName ?? "ce tiers"}.`);
+      setTimeout(() => setMsg(null), 2500);
+    });
+  }
+
+  function applyIdentified(newName: string | null, c: Cat | null) {
+    if (!open) return;
+    const l = open;
+    startTransition(async () => {
+      let payeeName = l.payeeName;
+      if (newName && newName !== l.payeeName) payeeName = (await renameTxPayeeAction(l.id, newName)).name;
+      if (c) await classifyAction(l.id, c.id);
+      setOpen(c ? null : { ...l, payeeName, payeeRenamed: true });
+      setMsg(`🔎 ${payeeName}${c ? ` → ${c.icon} ${c.name}` : ""} ✨`);
       setTimeout(() => setMsg(null), 2500);
     });
   }
@@ -152,6 +166,7 @@ export function LineList({ lines, categories }: { lines: Line[]; categories: Cat
               </div>
               <button onClick={() => setOpen(null)} className="rounded-full p-1 hover:bg-slate-100" aria-label="Fermer"><X className="h-5 w-5" /></button>
             </div>
+            <IdentifyPanel key={open.id} txId={open.id} rawLabel={open.rawLabel} categories={categories} onApply={applyIdentified} disabled={pending} />
             {open.alertReason ? (
               <div className="space-y-2 rounded-2xl bg-amber-50 p-4">
                 <p className="font-bold text-amber-800">⚠️ {alertLabel(open.alertReason)}</p>

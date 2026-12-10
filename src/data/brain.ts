@@ -279,6 +279,14 @@ export async function setTxPayee(userId: string, txId: string, name: string) {
 
 // ---------- Tiers ----------
 
+export async function getOwnedTx(userId: string, txId: string) {
+  const [tx] = await db
+    .select({ id: transaction.id, rawLabel: transaction.rawLabel, amountCents: transaction.amountCents })
+    .from(transaction)
+    .where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
+  return tx ?? null;
+}
+
 export async function countPayeeLines(userId: string, payeeId: string) {
   const [{ n }] = await db.select({ n: count() }).from(transaction).where(and(eq(transaction.userId, userId), eq(transaction.payeeId, payeeId)));
   return n;

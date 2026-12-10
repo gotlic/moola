@@ -5,6 +5,7 @@ import { z } from "zod";
 import * as alerts from "@/data/alerts";
 import * as brain from "@/data/brain";
 import * as categories from "@/data/categories";
+import { identifyMerchant } from "@/lib/identify";
 import { requireUser } from "@/lib/session";
 
 const id = z.uuid();
@@ -107,4 +108,16 @@ export async function quickCreateCategoryAction(input: unknown) {
   } catch {
     return { ok: false as const, error: "Tu as déjà une catégorie avec ce nom" };
   }
+}
+
+/** « C'est quoi ? » : cherche sur Internet le commerce derrière le libellé d'une de tes lignes. */
+export async function identifyAction(txId: string) {
+  const user = await requireUser();
+  const tx = await brain.getOwnedTx(user.id, id.parse(txId));
+  if (!tx) return { ok: false as const, reason: "error" as const };
+  const cats = await categories.listCategories(user.id);
+  const res = await identifyMerchant(tx.rawLabel, tx.amountCents, cats.map((c) => c.name));
+  if (!res.ok) return res;
+  const cat = res.result.categoryName ? cats.find((c) => c.name === res.result.categoryName) : undefined;
+  return { ok: true as const, result: { ...res.result, categoryId: cat?.id ?? null } };
 }
