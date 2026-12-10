@@ -156,7 +156,8 @@ export async function sortingQueue(userId: string, limit = 60, accountId?: strin
         accountId ? eq(transaction.accountId, accountId) : undefined,
       ),
     )
-    .orderBy(desc(transaction.bookingDate))
+    // Les lignes jamais passées d'abord, puis celles mises « Plus tard », la plus ancienne remise en premier.
+    .orderBy(sql`${transaction.sortSkippedAt} asc nulls first`, desc(transaction.bookingDate))
     .limit(limit);
 
   const cats = await db.select({ id: category.id, name: category.name }).from(category).where(eq(category.userId, userId));
@@ -278,6 +279,13 @@ export async function setTxPayee(userId: string, txId: string, name: string) {
   if (tx.payeeId) await mergePayeeInto(userId, tx.payeeId, target);
   else await db.update(transaction).set({ payeeId: target.id }).where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
   return target;
+}
+
+export async function skipTx(userId: string, txId: string) {
+  await db
+    .update(transaction)
+    .set({ sortSkippedAt: new Date() })
+    .where(and(eq(transaction.id, txId), eq(transaction.userId, userId)));
 }
 
 // ---------- Tiers ----------

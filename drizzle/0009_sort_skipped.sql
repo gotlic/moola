@@ -1,0 +1,1 @@
+ALTER TABLE "transaction" ADD COLUMN "sort_skipped_at" timestamp;

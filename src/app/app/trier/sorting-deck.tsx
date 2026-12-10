@@ -12,7 +12,7 @@ import { ReminderPanel } from "@/components/reminder";
 import { looksLikeBankFee } from "@/lib/reminder-presets";
 import { formatCents, formatDay } from "@/lib/format";
 import { AlertBadge, type AlertReason } from "@/components/alert-badge";
-import { classifyAction, flagAction, renameTxPayeeAction } from "../brain-actions";
+import { classifyAction, flagAction, renameTxPayeeAction, skipAction } from "../brain-actions";
 
 type Item = {
   id: string;
@@ -124,6 +124,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
 
   const skip = useCallback(() => {
     if (!current) return;
+    void skipAction(current.id);
     setItems((list) => [...list.slice(1), list[0]]);
     setStreak(0);
     setEditingPayee(false);

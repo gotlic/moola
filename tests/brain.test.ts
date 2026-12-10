@@ -180,3 +180,24 @@ test("« C'est quoi ? » : seul un libellé sans date ni numéro de carte part s
     Object.assign(process.env, saved);
   }
 });
+
+test("« Plus tard » est mémorisé : la ligne passe en fin de file au retour", async () => {
+  const u = `test-skip-${randomUUID()}`;
+  await db.insert(user).values({ id: u, name: "S", email: `${u}@test.dev` });
+  try {
+    const acc = await banking.createManualAccount(u, "Courant", "Test", "🏦");
+    await banking.insertLines(u, acc, [
+      { bookingDate: "2026-12-03", amountCents: -100, rawLabel: "LIGNE ZZZ UN" },
+      { bookingDate: "2026-12-02", amountCents: -200, rawLabel: "LIGNE ZZZ DEUX" },
+      { bookingDate: "2026-12-01", amountCents: -300, rawLabel: "LIGNE ZZZ TROIS" },
+    ], "csv");
+    const q1 = await brain.sortingQueue(u);
+    assert.equal(q1[0].rawLabel, "LIGNE ZZZ UN");
+    await brain.skipTx(u, q1[0].id);
+    await brain.skipTx(u, q1[1].id);
+    const q2 = await brain.sortingQueue(u);
+    assert.deepEqual(q2.map((q) => q.rawLabel), ["LIGNE ZZZ TROIS", "LIGNE ZZZ UN", "LIGNE ZZZ DEUX"]);
+  } finally {
+    await db.delete(user).where(eq(user.id, u));
+  }
+});

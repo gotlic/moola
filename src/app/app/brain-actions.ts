@@ -143,3 +143,9 @@ export async function removeReminderAction(txId: string) {
   await reminders.removeReminder(user.id, id.parse(txId));
   refresh();
 }
+
+/** « Plus tard » : mémorisé, pour que la ligne ne revienne pas en tête au prochain passage. */
+export async function skipAction(txId: string) {
+  const user = await requireUser();
+  await brain.skipTx(user.id, id.parse(txId));
+}
