@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/session";
 
 const NAV = [
   { href: "/app", label: "Accueil", icon: "🏡" },
+  { href: "/app/lignes", label: "Lignes", icon: "🧾" },
+  { href: "/app/comptes", label: "Comptes", icon: "🏦" },
   { href: "/app/categories", label: "Catégories", icon: "🗂️" },
 ];
 

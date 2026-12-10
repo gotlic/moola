@@ -1,0 +1,211 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { and, desc, eq, max, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { bankAccount, bankConnection, category, transaction } from "@/db/schema";
+import type { BankProvider, ProviderAccount } from "@/lib/banking/types";
+
+// Toutes les fonctions exigent le userId du propriétaire : aucune donnée ne fuit entre utilisateurs.
+
+export type IncomingLine = {
+  bookingDate: string;
+  amountCents: number;
+  rawLabel: string;
+  currency?: string;
+  counterparty?: string;
+  externalRef?: string;
+};
+
+const normLabel = (s: string) => s.toUpperCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Clé de dédoublonnage stable : la référence de la banque si elle existe, sinon une empreinte
+ * du contenu + son rang (deux cafés identiques le même jour restent deux lignes).
+ */
+export function dedupKeys(lines: IncomingLine[]): string[] {
+  const seen = new Map<string, number>();
+  return lines.map((l) => {
+    if (l.externalRef) return `ref:${l.externalRef}`;
+    const base = createHash("sha256").update(`${l.bookingDate}|${l.amountCents}|${normLabel(l.rawLabel)}`).digest("hex").slice(0, 32);
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return `h:${base}#${n}`;
+  });
+}
+
+export async function insertLines(userId: string, accountId: string, lines: IncomingLine[], source: "bank" | "csv") {
+  if (lines.length === 0) return 0;
+  const keys = dedupKeys(lines);
+  let inserted = 0;
+  for (let i = 0; i < lines.length; i += 500) {
+    const chunk = lines.slice(i, i + 500).map((l, j) => ({
+      userId,
+      accountId,
+      dedupKey: keys[i + j],
+      bookingDate: l.bookingDate,
+      amountCents: l.amountCents,
+      currency: l.currency ?? "EUR",
+      rawLabel: l.rawLabel,
+      counterparty: l.counterparty,
+      source,
+    }));
+    const res = await db.insert(transaction).values(chunk).onConflictDoNothing().returning({ id: transaction.id });
+    inserted += res.length;
+  }
+  return inserted;
+}
+
+export async function getOwnedAccount(userId: string, accountId: string) {
+  const [acc] = await db
+    .select()
+    .from(bankAccount)
+    .where(and(eq(bankAccount.id, accountId), eq(bankAccount.userId, userId)));
+  return acc ?? null;
+}
+
+export async function createManualAccount(userId: string, name: string, bankName: string, icon: string) {
+  const [acc] = await db.insert(bankAccount).values({ userId, name, bankName, icon }).returning({ id: bankAccount.id });
+  return acc.id;
+}
+
+export async function listAccounts(userId: string) {
+  const counts = db
+    .select({ accountId: transaction.accountId, n: sql<number>`count(*)::int`.as("n"), last: max(transaction.bookingDate).as("last") })
+    .from(transaction)
+    .where(eq(transaction.userId, userId))
+    .groupBy(transaction.accountId)
+    .as("counts");
+  return db
+    .select({
+      id: bankAccount.id,
+      name: bankAccount.name,
+      bankName: bankAccount.bankName,
+      iban: bankAccount.iban,
+      icon: bankAccount.icon,
+      balanceCents: bankAccount.balanceCents,
+      balanceAt: bankAccount.balanceAt,
+      connectionId: bankAccount.connectionId,
+      connectionStatus: bankConnection.status,
+      validUntil: bankConnection.validUntil,
+      lastSyncAt: bankConnection.lastSyncAt,
+      lastError: bankConnection.lastError,
+      lineCount: sql<number>`coalesce(${counts.n}, 0)`,
+      lastLine: counts.last,
+    })
+    .from(bankAccount)
+    .leftJoin(bankConnection, eq(bankConnection.id, bankAccount.connectionId))
+    .leftJoin(counts, eq(counts.accountId, bankAccount.id))
+    .where(eq(bankAccount.userId, userId))
+    .orderBy(bankAccount.bankName, bankAccount.name);
+}
+
+export async function listTransactions(userId: string, limit = 200) {
+  return db
+    .select({
+      id: transaction.id,
+      bookingDate: transaction.bookingDate,
+      amountCents: transaction.amountCents,
+      rawLabel: transaction.rawLabel,
+      counterparty: transaction.counterparty,
+      accountName: bankAccount.name,
+      accountIcon: bankAccount.icon,
+      categoryIcon: category.icon,
+      categoryName: category.name,
+      categoryColor: category.color,
+    })
+    .from(transaction)
+    .innerJoin(bankAccount, eq(bankAccount.id, transaction.accountId))
+    .leftJoin(category, eq(category.id, transaction.categoryId))
+    .where(eq(transaction.userId, userId))
+    .orderBy(desc(transaction.bookingDate), desc(transaction.createdAt))
+    .limit(limit);
+}
+
+// ---------- Connexions bancaires ----------
+
+export async function createPendingConnection(userId: string, provider: string, bankName: string, country: string, state: string) {
+  await db.insert(bankConnection).values({ userId, provider, bankName, bankCountry: country, authState: state });
+}
+
+export async function findPendingConnection(userId: string, state: string) {
+  const [c] = await db
+    .select()
+    .from(bankConnection)
+    .where(and(eq(bankConnection.userId, userId), eq(bankConnection.authState, state), eq(bankConnection.status, "pending")));
+  return c ?? null;
+}
+
+export async function activateConnection(
+  userId: string,
+  connectionId: string,
+  sessionId: string,
+  validUntil: Date,
+  bankName: string,
+  accounts: ProviderAccount[],
+) {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(bankConnection)
+      .set({ sessionId, validUntil, status: "active", authState: null, lastError: null })
+      .where(and(eq(bankConnection.id, connectionId), eq(bankConnection.userId, userId)));
+    for (const a of accounts) {
+      await tx
+        .insert(bankAccount)
+        .values({ userId, connectionId, externalId: a.externalId, name: a.name, bankName, iban: a.iban, currency: a.currency })
+        .onConflictDoUpdate({
+          target: [bankAccount.userId, bankAccount.externalId],
+          set: { connectionId, name: a.name, iban: a.iban },
+        });
+    }
+  });
+}
+
+export async function failConnection(userId: string, connectionId: string, error: string) {
+  await db
+    .update(bankConnection)
+    .set({ status: "error", lastError: error.slice(0, 500), authState: null })
+    .where(and(eq(bankConnection.id, connectionId), eq(bankConnection.userId, userId)));
+}
+
+const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+
+/** Synchronise tous les comptes actifs de l'utilisateur. Renvoie le nombre de nouvelles lignes. */
+export async function syncUser(userId: string, provider: BankProvider) {
+  const conns = await db
+    .select()
+    .from(bankConnection)
+    .where(and(eq(bankConnection.userId, userId), eq(bankConnection.status, "active"), eq(bankConnection.provider, provider.id)));
+  let added = 0;
+  for (const c of conns) {
+    if (c.validUntil && c.validUntil < new Date()) {
+      await db.update(bankConnection).set({ status: "expired" }).where(eq(bankConnection.id, c.id));
+      continue;
+    }
+    try {
+      const accounts = await db.select().from(bankAccount).where(and(eq(bankAccount.connectionId, c.id), eq(bankAccount.userId, userId)));
+      for (const a of accounts) {
+        if (!a.externalId) continue;
+        const [{ last }] = await db.select({ last: max(transaction.bookingDate) }).from(transaction).where(eq(transaction.accountId, a.id));
+        // Première synchro : on tente 2 ans d'historique, sinon 90 jours (limite fréquente des banques).
+        // Ensuite : on repart 10 jours avant la dernière ligne connue pour rattraper les retards de comptabilisation.
+        let lines;
+        if (last) {
+          lines = await provider.getTransactions(a.externalId, new Date(new Date(last).getTime() - 10 * 86400_000).toISOString().slice(0, 10));
+        } else {
+          try {
+            lines = await provider.getTransactions(a.externalId, isoDaysAgo(730));
+          } catch {
+            lines = await provider.getTransactions(a.externalId, isoDaysAgo(89));
+          }
+        }
+        added += await insertLines(userId, a.id, lines, "bank");
+        const balance = await provider.getBalanceCents(a.externalId).catch(() => null);
+        if (balance !== null) await db.update(bankAccount).set({ balanceCents: balance, balanceAt: new Date() }).where(eq(bankAccount.id, a.id));
+      }
+      await db.update(bankConnection).set({ lastSyncAt: new Date(), lastError: null }).where(eq(bankConnection.id, c.id));
+    } catch (e) {
+      await db.update(bankConnection).set({ lastError: (e as Error).message.slice(0, 500) }).where(eq(bankConnection.id, c.id));
+    }
+  }
+  return added;
+}

@@ -17,6 +17,14 @@ pnpm db:migrate
 pnpm dev
 ```
 
+## Connecter Enable Banking
+
+1. Crée une application dans le Control Panel Enable Banking (Sandbox pour tester), avec l'URL de redirection `http://localhost:3000/api/banks/callback`.
+2. Range le fichier `.pem` téléchargé hors du repo (ex : `~/.moola/enablebanking.pem`).
+3. Renseigne `ENABLEBANKING_APP_ID` et `ENABLEBANKING_PRIVATE_KEY_PATH` dans `.env`.
+
+Le code bancaire passe par l'interface `BankProvider` (`src/lib/banking/types.ts`) : changer de fournisseur ne touche pas le reste de l'appli.
+
 ## Sécurité et isolation des données
 
 - Chaque table métier porte un `user_id`, et toutes les fonctions de `src/data/` exigent l'id de l'utilisateur connecté.
@@ -26,6 +34,6 @@ pnpm dev
 ## Feuille de route
 
 1. ✅ Socle : comptes utilisateurs, isolation, catégories avec icônes
-2. Import des lignes via Enable Banking (+ CSV en secours)
+2. ✅ Import des lignes via Enable Banking (+ CSV en secours)
 3. Tiers, suggestions « ce ne serait pas un achat chez… ? » et règles
 4. Expérience ludique : tri façon swipe, récap du mois, défis
