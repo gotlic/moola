@@ -36,7 +36,8 @@ const condition = z.object({
 });
 const ruleInput = z.object({
   conditions: z.array(condition).min(1).max(5),
-  categoryId: id,
+  categoryId: id.nullable(),
+  payeeName: z.string().trim().max(60).nullable().transform((v) => v || null),
   priority: z.number().int().min(0).max(100),
   applyToAll: z.boolean(),
 });
@@ -44,10 +45,11 @@ const ruleInput = z.object({
 export async function saveRuleAction(ruleId: string | null, input: unknown) {
   const user = await requireUser();
   const parsed = ruleInput.safeParse(input);
-  if (!parsed.success) return { ok: false as const, error: "Règle incomplète : il faut au moins une condition et une catégorie." };
+  if (!parsed.success) return { ok: false as const, error: "Règle incomplète : il faut au moins une condition." };
+  if (!parsed.data.categoryId && !parsed.data.payeeName) return { ok: false as const, error: "Choisis un intitulé, une catégorie, ou les deux 👇" };
   const res = await brain.saveRule(user.id, ruleId ? id.parse(ruleId) : null, parsed.data);
   refresh();
-  return res ? { ok: true as const, applied: res.applied } : { ok: false as const, error: "Règle introuvable" };
+  return res ? { ok: true as const, applied: res.applied, renamed: res.renamed } : { ok: false as const, error: "Règle introuvable" };
 }
 
 export async function previewRuleAction(conditions: unknown) {

@@ -15,9 +15,10 @@ type Rule = {
   categoryName: string | null;
   categoryIcon: string | null;
   categoryColor: string | null;
+  payeeName: string | null;
 };
 
-type Draft = { id: string | null; conditions: RuleCondition[]; categoryId: string | null; priority: number; applyToAll: boolean };
+type Draft = { id: string | null; conditions: RuleCondition[]; categoryId: string | null; payeeName: string; priority: number; applyToAll: boolean };
 
 const FIELDS = [
   { value: "label", label: "Le libellé" },
@@ -34,6 +35,7 @@ const newDraft = (label = ""): Draft => ({
   id: null,
   conditions: [{ field: "label", op: "contains", value: label }],
   categoryId: null,
+  payeeName: "",
   priority: 0,
   applyToAll: false,
 });
@@ -62,13 +64,17 @@ export function RulesManager({ rules, categories, prefill }: { rules: Rule[]; ca
 
   function save() {
     if (!draft) return;
-    if (!draft.categoryId) return setError("Choisis la catégorie à appliquer 👇");
+    if (!draft.categoryId && !draft.payeeName.trim()) return setError("Choisis un intitulé, une catégorie, ou les deux 👇");
     startTransition(async () => {
-      const res = await saveRuleAction(draft.id, draft);
+      const res = await saveRuleAction(draft.id, { ...draft, payeeName: draft.payeeName.trim() || null });
       if (!res.ok) return setError(res.error);
       setDraft(null);
       setError(null);
-      setMsg(res.applied ? `Règle enregistrée, ${res.applied} ligne${res.applied > 1 ? "s" : ""} rangée${res.applied > 1 ? "s" : ""} ✨` : "Règle enregistrée ✨");
+      const parts = [
+        res.renamed ? `${res.renamed} ligne${res.renamed > 1 ? "s" : ""} renommée${res.renamed > 1 ? "s" : ""}` : null,
+        res.applied ? `${res.applied} rangée${res.applied > 1 ? "s" : ""}` : null,
+      ].filter(Boolean);
+      setMsg(parts.length ? `Règle enregistrée : ${parts.join(", ")} ✨` : "Règle enregistrée ✨");
       setTimeout(() => setMsg(null), 3000);
     });
   }
@@ -91,18 +97,21 @@ export function RulesManager({ rules, categories, prefill }: { rules: Rule[]; ca
         {rules.map((r, i) => (
           <button
             key={r.id}
-            onClick={() => setDraft({ id: r.id, conditions: r.conditions, categoryId: r.categoryId, priority: r.priority, applyToAll: false })}
+            onClick={() => setDraft({ id: r.id, conditions: r.conditions, categoryId: r.categoryId, payeeName: r.payeeName ?? "", priority: r.priority, applyToAll: false })}
             style={{ animationDelay: `${i * 30}ms` }}
             className="animate-pop flex w-full items-center gap-4 rounded-3xl bg-white p-4 text-left shadow transition hover:-translate-y-0.5 hover:shadow-lg"
           >
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl" style={{ backgroundColor: r.categoryColor ?? "#e2e8f0" }}>
-              {r.categoryIcon ?? "❔"}
+              {r.categoryIcon ?? (r.payeeName ? "✏️" : "❔")}
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-bold">
                 Si {r.conditions.map(describeCondition).join(" et ")}
               </p>
-              <p className="text-sm text-slate-500">alors {r.categoryIcon} {r.categoryName}</p>
+              <p className="text-sm text-slate-500">
+                alors {r.payeeName && <>l&apos;intitulé est <b className="text-slate-700">« {r.payeeName} »</b>{r.categoryName ? " et c'est " : ""}</>}
+                {r.categoryName && <>{r.categoryIcon} {r.categoryName}</>}
+              </p>
             </div>
             <span className="shrink-0 rounded-full bg-violet-100 px-3 py-1 text-xs font-bold text-violet-700">{r.hits} ligne{r.hits > 1 ? "s" : ""}</span>
           </button>
@@ -174,8 +183,24 @@ export function RulesManager({ rules, categories, prefill }: { rules: Rule[]; ca
             </p>
           )}
 
-          <p className="font-bold text-violet-600">ALORS c&apos;est…</p>
-          <CategoryGrid categories={categories} onPick={(c) => setDraft({ ...draft, categoryId: c.id })} highlight={draft.categoryId} />
+          <p className="font-bold text-violet-600">ALORS</p>
+          <label className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-700">✏️ l&apos;intitulé est</span>
+            <input
+              value={draft.payeeName}
+              onChange={(e) => setDraft({ ...draft, payeeName: e.target.value })}
+              placeholder="facultatif, ex : Pilgrim (rémunération gérant)"
+              maxLength={60}
+              className={`${input} min-w-0 flex-1`}
+            />
+          </label>
+          <div className="flex items-center justify-between">
+            <p className="font-bold text-slate-700">🗂️ et la catégorie est… <span className="font-normal text-slate-400">(facultatif)</span></p>
+            {draft.categoryId && (
+              <button onClick={() => setDraft({ ...draft, categoryId: null })} className="text-sm font-bold text-slate-400 hover:text-red-500">Aucune catégorie</button>
+            )}
+          </div>
+          <CategoryGrid categories={categories} onPick={(c) => setDraft({ ...draft, categoryId: draft.categoryId === c.id ? null : c.id })} highlight={draft.categoryId} />
 
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={draft.applyToAll} onChange={(e) => setDraft({ ...draft, applyToAll: e.target.checked })} className="h-4 w-4 accent-violet-600" />

@@ -220,3 +220,40 @@ test("précision libre sur une ligne : enregistrée, cherchable, cloisonnée", a
     await db.delete(user).where(inArray(user.id, [u, v]));
   }
 });
+
+test("règle « l'intitulé est … » : renomme les lignes qui collent, seule ou avec une catégorie, et les prochaines", async () => {
+  const u = `test-regle-nom-${randomUUID()}`;
+  await db.insert(user).values({ id: u, name: "R", email: `${u}@test.dev` });
+  try {
+    await db.insert(category).values({ userId: u, name: "Pro", icon: "💼", color: "#000000" });
+    const [pro] = await db.select().from(category).where(eq(category.userId, u));
+    const acc = await banking.createManualAccount(u, "Courant", "Test", "🏦");
+    await banking.insertLines(u, acc, [
+      { bookingDate: "2026-11-30", amountCents: 250000, rawLabel: "VIR REMUNERATION GERANT PILGRIM CK3V26332" },
+      { bookingDate: "2026-10-31", amountCents: 250000, rawLabel: "PILGRIM VK62361ZJ0LK8Q01" },
+      { bookingDate: "2026-10-15", amountCents: -1200, rawLabel: "CB BOULANGERIE" },
+    ], "csv");
+    const cond = [{ field: "label" as const, op: "contains" as const, value: "PILGRIM" }];
+    const onlyName = await brain.saveRule(u, null, { conditions: cond, categoryId: null, payeeName: "Pilgrim (rémunération)", priority: 0, applyToAll: false });
+    assert.equal(onlyName?.renamed, 2);
+    let lines = await banking.listTransactions(u);
+    for (const l of lines.filter((x) => x.rawLabel.includes("PILGRIM"))) {
+      assert.equal(l.payeeName, "Pilgrim (rémunération)");
+      assert.equal(l.payeeRenamed, true);
+      assert.equal(l.categoryId, null, "sans catégorie dans la règle, rien n'est rangé");
+    }
+    // Même règle, avec la catégorie en plus.
+    const both = await brain.saveRule(u, onlyName!.id, { conditions: cond, categoryId: pro.id, payeeName: "Pilgrim (rémunération)", priority: 0, applyToAll: false });
+    assert.equal(both?.applied, 2);
+    // Prochain import.
+    await banking.insertLines(u, acc, [{ bookingDate: "2026-12-31", amountCents: 250000, rawLabel: "VIR PILGRIM XX99" }], "csv");
+    lines = await banking.listTransactions(u);
+    const next = lines.find((l) => l.bookingDate === "2026-12-31")!;
+    assert.equal(next.payeeName, "Pilgrim (rémunération)");
+    assert.equal(next.categoryId, pro.id);
+    assert.notEqual(lines.find((l) => l.rawLabel.includes("BOULANGERIE"))?.payeeName, "Pilgrim (rémunération)");
+    assert.equal(await brain.saveRule(u, null, { conditions: cond, categoryId: null, payeeName: null, priority: 0, applyToAll: false }), null, "il faut au moins une action");
+  } finally {
+    await db.delete(user).where(eq(user.id, u));
+  }
+});

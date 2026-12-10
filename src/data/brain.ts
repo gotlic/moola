@@ -76,17 +76,31 @@ export async function enrichUser(userId: string, onlyMissingPayee = false) {
       payees.set(p.id, p);
     }
     const update: Partial<typeof transaction.$inferInsert> = { payeeId: p.id };
+    const r = findMatchingRule(rules, { rawLabel: tx.rawLabel, payeeName: p.name, amountCents: tx.amountCents });
+    let ruleUsed = false;
+    // Règle « l'intitulé est … » : la ligne passe sous le tiers choisi.
+    if (r?.payeeId && r.payeeId !== p.id) {
+      let target = payees.get(r.payeeId);
+      if (!target) {
+        [target] = await db.select().from(payee).where(and(eq(payee.id, r.payeeId), eq(payee.userId, userId)));
+        if (target) payees.set(target.id, target);
+      }
+      if (target) {
+        p = target;
+        update.payeeId = target.id;
+        ruleUsed = true;
+      }
+    }
     if (!tx.categoryId) {
-      const r = findMatchingRule(rules, { rawLabel: tx.rawLabel, payeeName: p.name, amountCents: tx.amountCents });
       if (r?.categoryId) {
         Object.assign(update, { categoryId: r.categoryId, categorySource: "rule" as const });
-        if (r.payeeId) update.payeeId = r.payeeId;
-        ruleHits.set(r.id, (ruleHits.get(r.id) ?? 0) + 1);
+        ruleUsed = true;
       } else if (p.defaultCategoryId) {
         Object.assign(update, { categoryId: p.defaultCategoryId, categorySource: "payee" as const });
       }
       if (update.categoryId) classified++;
     }
+    if (r && ruleUsed) ruleHits.set(r.id, (ruleHits.get(r.id) ?? 0) + 1);
     await db.update(transaction).set(update).where(and(eq(transaction.id, tx.id), eq(transaction.userId, userId)));
   }
   for (const [id, n] of ruleHits) {
@@ -375,9 +389,11 @@ export async function listRules(userId: string) {
       categoryName: category.name,
       categoryIcon: category.icon,
       categoryColor: category.color,
+      payeeName: payee.name,
     })
     .from(rule)
     .leftJoin(category, eq(category.id, rule.categoryId))
+    .leftJoin(payee, eq(payee.id, rule.payeeId))
     .where(eq(rule.userId, userId))
     .orderBy(desc(rule.priority), desc(rule.createdAt));
 }
@@ -387,15 +403,42 @@ async function ownsCategory(userId: string, categoryId: string) {
   return Boolean(c);
 }
 
-export async function saveRule(userId: string, id: string | null, input: { conditions: RuleCondition[]; categoryId: string; priority: number; applyToAll: boolean }) {
-  if (!(await ownsCategory(userId, input.categoryId))) return null;
+export async function saveRule(
+  userId: string,
+  id: string | null,
+  input: { conditions: RuleCondition[]; categoryId: string | null; payeeName?: string | null; priority: number; applyToAll: boolean },
+) {
+  if (!input.categoryId && !input.payeeName) return null;
+  if (input.categoryId && !(await ownsCategory(userId, input.categoryId))) return null;
+  // « L'intitulé est … » : le tiers cible (créé au besoin).
+  const target = input.payeeName ? await getOrCreatePayee(userId, input.payeeName) : null;
+  const values = { conditions: input.conditions, categoryId: input.categoryId, payeeId: target?.id ?? null, priority: input.priority };
   let ruleId = id;
   if (id) {
-    const res = await db.update(rule).set({ conditions: input.conditions, categoryId: input.categoryId, priority: input.priority }).where(and(eq(rule.id, id), eq(rule.userId, userId))).returning({ id: rule.id });
+    const res = await db.update(rule).set(values).where(and(eq(rule.id, id), eq(rule.userId, userId))).returning({ id: rule.id });
     if (!res.length) return null;
   } else {
-    const [r] = await db.insert(rule).values({ userId, conditions: input.conditions, categoryId: input.categoryId, priority: input.priority }).returning({ id: rule.id });
+    const [r] = await db.insert(rule).values({ userId, ...values }).returning({ id: rule.id });
     ruleId = r.id;
+  }
+  // Renommage : toutes les lignes qui collent passent sous le nouvel intitulé (même celles déjà rangées).
+  let renamed = 0;
+  if (target) {
+    const all = await db
+      .select({ id: transaction.id, rawLabel: transaction.rawLabel, amountCents: transaction.amountCents, payeeName: payee.name, payeeId: transaction.payeeId })
+      .from(transaction)
+      .leftJoin(payee, eq(payee.id, transaction.payeeId))
+      .where(eq(transaction.userId, userId));
+    const probe = [{ id: ruleId!, conditions: input.conditions, categoryId: null, payeeId: null, priority: 0 }];
+    const toRename = all.filter((r) => r.payeeId !== target.id && findMatchingRule(probe, r)).map((r) => r.id);
+    if (toRename.length) {
+      await db.update(transaction).set({ payeeId: target.id }).where(and(eq(transaction.userId, userId), inArray(transaction.id, toRename)));
+      renamed = toRename.length;
+    }
+  }
+  if (!input.categoryId) {
+    if (renamed) await db.update(rule).set({ hits: sql`${rule.hits} + ${renamed}` }).where(eq(rule.id, ruleId!));
+    return { id: ruleId!, applied: 0, renamed };
   }
   // Rejoue la règle sur l'existant : lignes non classées, et si demandé, celles rangées automatiquement.
   const rows = await db
@@ -413,10 +456,10 @@ export async function saveRule(userId: string, id: string | null, input: { condi
   const fake = [{ id: ruleId!, conditions: input.conditions, categoryId: input.categoryId, payeeId: null, priority: 0 }];
   const ids = rows.filter((r) => findMatchingRule(fake, r)).map((r) => r.id);
   if (ids.length) {
-    await db.update(transaction).set({ categoryId: input.categoryId, categorySource: "rule" }).where(and(eq(transaction.userId, userId), inArray(transaction.id, ids)));
+    await db.update(transaction).set({ categoryId: input.categoryId!, categorySource: "rule" }).where(and(eq(transaction.userId, userId), inArray(transaction.id, ids)));
     await db.update(rule).set({ hits: sql`${rule.hits} + ${ids.length}` }).where(eq(rule.id, ruleId!));
   }
-  return { id: ruleId!, applied: ids.length };
+  return { id: ruleId!, applied: ids.length, renamed };
 }
 
 export async function deleteRule(userId: string, id: string) {
