@@ -19,11 +19,16 @@ export async function countLinesBefore(userId: string, start: string) {
   return n;
 }
 
-/** Supprime les tiers qui n'ont plus aucune ligne ni règle. */
+/**
+ * Supprime les tiers qui n'ont plus aucune ligne ni règle. On garde ceux qui portent un savoir
+ * (catégorie apprise, ancien nom renommé) : ils resserviront aux prochains imports.
+ */
 export async function deleteOrphanPayees(userId: string) {
   await db.execute(sql`
     delete from payee p
     where p.user_id = ${userId}
+      and p.default_category_id is null
+      and not exists (select 1 from payee_alias a where a.payee_id = p.id)
       and not exists (select 1 from "transaction" t where t.payee_id = p.id)
       and not exists (select 1 from rule r where r.payee_id = p.id)`);
 }
