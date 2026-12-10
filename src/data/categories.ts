@@ -28,7 +28,11 @@ export type CategoryInput = {
 };
 
 export async function createCategory(userId: string, input: CategoryInput) {
-  await db.insert(category).values({ ...input, userId });
+  const [c] = await db
+    .insert(category)
+    .values({ ...input, userId })
+    .returning({ id: category.id, name: category.name, icon: category.icon, color: category.color, kind: category.kind });
+  return c;
 }
 
 export async function updateCategory(userId: string, id: string, input: CategoryInput) {

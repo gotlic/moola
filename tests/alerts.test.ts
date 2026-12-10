@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { transaction, user } from "@/db/schema";
 import * as alerts from "@/data/alerts";
@@ -40,7 +40,7 @@ test("alertes automatiques et manuelles", async () => {
   assert.equal((await alerts.listAlerts(bob)).length, 0);
 
   // Marquage manuel : la ligne sort de « À trier ».
-  const [cafe] = await db.select().from(transaction).where(eq(transaction.amountCents, -350));
+  const [cafe] = await db.select().from(transaction).where(and(eq(transaction.userId, alice), eq(transaction.amountCents, -350)));
   const before = await brain.countToSort(alice);
   assert.equal(await alerts.flagTx(bob, cafe.id, "pirate"), false, "Bob ne peut pas marquer");
   assert.equal(await alerts.flagTx(alice, cafe.id, "je ne reconnais pas"), true);

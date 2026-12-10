@@ -264,7 +264,7 @@ export function SortingDeck({ queue, total, categories }: { queue: Item[]; total
         {/* Colonne droite : toutes les catégories */}
         <div className="min-w-0 lg:border-l lg:border-slate-100 lg:pl-8">
           <p className="mb-3 text-sm font-bold text-slate-500">{suggested ? "Sinon, c'est…" : "C'est quoi ?"}</p>
-          <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts wide />
+          <CategoryGrid categories={ordered} onPick={pick} highlight={suggested?.id} disabled={pending} showShortcuts wide defaultKind={current.amountCents > 0 ? "income" : "expense"} />
         </div>
       </div>
 

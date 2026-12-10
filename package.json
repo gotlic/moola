@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --env-file=.env --conditions=react-server --import tsx --test tests/*.test.ts",
+    "test": "node --env-file=.env --conditions=react-server --import tsx --import ./tests/setup.mts --test tests/*.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "dev:https": "next dev --experimental-https"
+    "dev:https": "next dev --experimental-https",
+    "pretest": "node --env-file=.env tests/prepare-db.mjs"
   },
   "dependencies": {
     "better-auth": "^1.7.30",

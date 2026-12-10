@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import * as alerts from "@/data/alerts";
 import * as brain from "@/data/brain";
+import * as categories from "@/data/categories";
 import { requireUser } from "@/lib/session";
 
 const id = z.uuid();
@@ -85,4 +86,24 @@ export async function resolveAlertAction(txId: string) {
   const user = await requireUser();
   await alerts.resolveAlert(user.id, id.parse(txId));
   refresh();
+}
+
+export async function quickCreateCategoryAction(input: unknown) {
+  const user = await requireUser();
+  const data = z
+    .object({
+      name: z.string().trim().min(1).max(40),
+      icon: z.string().trim().min(1).max(16),
+      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+      kind: z.enum(["expense", "income"]),
+    })
+    .safeParse(input);
+  if (!data.success) return { ok: false as const, error: "Donne un nom à ta catégorie" };
+  try {
+    const c = await categories.createCategory(user.id, data.data);
+    refresh();
+    return { ok: true as const, category: c };
+  } catch {
+    return { ok: false as const, error: "Tu as déjà une catégorie avec ce nom" };
+  }
 }
