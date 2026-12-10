@@ -11,7 +11,7 @@ export default async function Dashboard() {
   const [categories, accounts, recent, toSort, alertCount] = await Promise.all([
     listCategories(user.id),
     listAccounts(user.id),
-    listTransactions(user.id, 5),
+    listTransactions(user.id, { limit: 5 }),
     countToSort(user.id),
     countAlerts(user.id),
   ]);

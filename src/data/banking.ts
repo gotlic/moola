@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, desc, eq, max, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNotNull, max, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { bankAccount, bankConnection, category, payee, transaction } from "@/db/schema";
 import type { BankProvider, ProviderAccount } from "@/lib/banking/types";
@@ -105,7 +105,14 @@ export async function listAccounts(userId: string) {
     .orderBy(bankAccount.bankName, bankAccount.name);
 }
 
-export async function listTransactions(userId: string, limit = 200) {
+export async function listTransactions(
+  userId: string,
+  opts: { limit?: number; accountId?: string | null; onlyAlerts?: boolean; search?: string } = {},
+) {
+  const { limit = 200, accountId, onlyAlerts } = opts;
+  const q = opts.search?.trim();
+  // On échappe % et _ : la recherche est littérale, pas un motif SQL.
+  const pattern = q ? `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%` : null;
   return db
     .select({
       id: transaction.id,
@@ -119,6 +126,7 @@ export async function listTransactions(userId: string, limit = 200) {
       categorySource: transaction.categorySource,
       alertReason: transaction.alertReason,
       alertNote: transaction.alertNote,
+      accountId: transaction.accountId,
       accountName: bankAccount.name,
       accountIcon: bankAccount.icon,
       categoryIcon: category.icon,
@@ -129,7 +137,16 @@ export async function listTransactions(userId: string, limit = 200) {
     .innerJoin(bankAccount, eq(bankAccount.id, transaction.accountId))
     .leftJoin(category, eq(category.id, transaction.categoryId))
     .leftJoin(payee, eq(payee.id, transaction.payeeId))
-    .where(eq(transaction.userId, userId))
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        accountId ? eq(transaction.accountId, accountId) : undefined,
+        onlyAlerts ? isNotNull(transaction.alertReason) : undefined,
+        pattern
+          ? or(ilike(transaction.rawLabel, pattern), ilike(transaction.counterparty, pattern), ilike(payee.name, pattern))
+          : undefined,
+      ),
+    )
     .orderBy(desc(transaction.bookingDate), desc(transaction.createdAt))
     .limit(limit);
 }

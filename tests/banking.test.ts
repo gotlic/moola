@@ -98,3 +98,24 @@ test("suppression d'un compte : lignes, connexion et tiers orphelins partent, ri
   assert.equal(await banking.getOwnedAccount(alice, acc), null);
   assert.equal((await banking.listTransactions(alice)).filter((t) => t.rawLabel.includes("XYZ")).length, 0);
 });
+
+test("filtre par compte et recherche : littérale, insensible à la casse, sans fuite", async () => {
+  const a1 = await banking.createManualAccount(alice, "Courant", "Test", "🏦");
+  const a2 = await banking.createManualAccount(alice, "Joint", "Test", "💳");
+  await banking.insertLines(alice, a1, [
+    { bookingDate: "2026-11-05", amountCents: -1399, rawLabel: "PRLV NETFLIX.COM" },
+    { bookingDate: "2026-11-06", amountCents: -500, rawLabel: "REMISE 100% OFFERTE" },
+  ], "csv");
+  await banking.insertLines(alice, a2, [{ bookingDate: "2026-12-05", amountCents: -1399, rawLabel: "PRLV NETFLIX.COM" }], "csv");
+  await banking.insertLines(bob, await banking.createManualAccount(bob, "Bob", "Test", "🏦"), [
+    { bookingDate: "2026-12-05", amountCents: -1399, rawLabel: "PRLV NETFLIX.COM" },
+  ], "csv");
+
+  assert.equal((await banking.listTransactions(alice, { search: "netflix" })).length, 2);
+  assert.equal((await banking.listTransactions(alice, { search: "netflix", accountId: a1 })).length, 1);
+  assert.equal((await banking.listTransactions(alice, { accountId: a2 })).length, 1);
+  assert.equal((await banking.listTransactions(bob, { search: "netflix" })).length, 1, "Bob ne voit que la sienne");
+  assert.equal((await banking.listTransactions(bob, { accountId: a1 })).length, 0, "le compte d'Alice reste fermé à Bob");
+  assert.equal((await banking.listTransactions(alice, { search: "100%" })).length, 1, "% est cherché tel quel");
+  assert.equal((await banking.listTransactions(alice, { search: "%" })).length, 1);
+});

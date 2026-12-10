@@ -86,11 +86,18 @@ export async function enrichUser(userId: string, onlyMissingPayee = false) {
 // Les lignes marquées « inexpliquées » sortent de la file « À trier » : elles vivent dans « À vérifier ».
 const notManualAlert = sql`(${transaction.alertReason} is null or ${transaction.alertReason} <> 'manual')`;
 
-export async function countToSort(userId: string) {
+export async function countToSort(userId: string, accountId?: string | null) {
   const [{ n }] = await db
     .select({ n: count() })
     .from(transaction)
-    .where(and(eq(transaction.userId, userId), isNull(transaction.categoryId), notManualAlert));
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        isNull(transaction.categoryId),
+        notManualAlert,
+        accountId ? eq(transaction.accountId, accountId) : undefined,
+      ),
+    );
   return n;
 }
 
@@ -108,7 +115,7 @@ const KEYWORDS: [RegExp, string][] = [
 export type Suggestion = { categoryId: string; reason: "merchant" | "similar" | "keyword" };
 
 /** File des lignes à trier, avec une suggestion pour chacune quand Moola a une idée. */
-export async function sortingQueue(userId: string, limit = 60) {
+export async function sortingQueue(userId: string, limit = 60, accountId?: string | null) {
   const rows = await db
     .select({
       id: transaction.id,
@@ -125,7 +132,14 @@ export async function sortingQueue(userId: string, limit = 60) {
     .from(transaction)
     .innerJoin(bankAccount, eq(bankAccount.id, transaction.accountId))
     .leftJoin(payee, eq(payee.id, transaction.payeeId))
-    .where(and(eq(transaction.userId, userId), isNull(transaction.categoryId), notManualAlert))
+    .where(
+      and(
+        eq(transaction.userId, userId),
+        isNull(transaction.categoryId),
+        notManualAlert,
+        accountId ? eq(transaction.accountId, accountId) : undefined,
+      ),
+    )
     .orderBy(desc(transaction.bookingDate))
     .limit(limit);
 
