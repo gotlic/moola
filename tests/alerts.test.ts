@@ -58,6 +58,7 @@ test("rappels : posés, comptés, soldés tout seuls par le remboursement, et cl
   const { looksLikeBankFee } = await import("@/lib/reminder-presets");
   assert.ok(looksLikeBankFee("COMMISSION INTERVENTION 12/11", -800));
   assert.ok(looksLikeBankFee("FRAIS REJET PRLV", -2000));
+  assert.ok(looksLikeBankFee("F COTIS EUROCOMPTE SERENITE", -1058), "abréviation Crédit Mutuel");
   assert.ok(!looksLikeBankFee("CB CARREFOUR", -800));
   assert.ok(!looksLikeBankFee("REMBOURSEMENT FRAIS", 800), "un crédit n'est pas un frais");
 

@@ -1,7 +1,8 @@
 import { normalize } from "@/lib/brain/clean";
 
 /** Frais bancaires typiques : Moola propose d'office « à faire annuler ». */
-const BANK_FEE = /\b(COMMISSIONS?|FRAIS|AGIOS|COTISATION|INTERETS DEBITEURS|REJET|INCIDENT|DEPASSEMENT|LETTRE D.?INFORMATION)\b/;
+// Le Crédit Mutuel abrège : « F COTIS EUROCOMPTE SERENITE » (F = frais).
+const BANK_FEE = /\b(COMMISSIONS?|COMM|FRAIS|AGIOS|COTIS(ATION)?S?|INTERETS DEBITEURS|PENALITES?|REJET|INCIDENT|DEPASSEMENT|LETTRE D.?INFORMATION)\b|^F (COTIS|FRAIS|COMM)/;
 
 export function looksLikeBankFee(rawLabel: string, amountCents: number) {
   return amountCents < 0 && BANK_FEE.test(normalize(rawLabel));
